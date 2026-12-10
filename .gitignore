@@ -1,8 +1,19 @@
-node_modules/
-dist/
+# Entorno y secretos
 .env
 .env.*
 !.env.example
+
+# Resultado del sondeo de Mercado Libre
 probe-result.json
+scripts/probe-result.json
+
+# Node
+node_modules/
+dist/
 *.log
+
+# SO / editores
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
