@@ -1,0 +1,101 @@
+# Roadmap
+
+> Estado: **Fase 0 (borrador para aprobación)** · 2026-12-10
+
+## Protocolo por fase (obligatorio)
+
+Cada fase sigue estos pasos y **no se inicia la siguiente sin aprobación explícita de Roberth**:
+
+1. Analizar requisitos de la fase.
+2. Presentar plan breve de implementación.
+3. Implementar.
+4. Ejecutar pruebas.
+5. Corregir errores.
+6. Verificar que no se rompió nada anterior (suite completa + typecheck + lint).
+7. Actualizar documentación y este roadmap.
+8. Informe de finalización con: funcionalidades implementadas, archivos/módulos modificados, pruebas y resultados, problemas detectados, configuración para probar, instrucciones de ejecución, limitaciones conocidas, pendientes.
+
+Una fase **no** se da por terminada solo porque compila: debe cumplir sus criterios de aceptación. Los cambios que se pidan sobre una fase ya cerrada se hacen antes de seguir.
+
+Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
+
+## Fases
+
+| # | Fase | Estado |
+|---|---|---|
+| 0 | Análisis y planificación | 🟨 esperando aprobación |
+| 1 | Infraestructura | ⬜ |
+| 2 | Base de datos | ⬜ |
+| 3 | Sistema de IA | ⬜ |
+| 4 | Conversaciones | ⬜ |
+| 5 | Motor de búsqueda | ⬜ |
+| 6 | Integración Mercado Libre | ⬜ |
+| 7 | Normalización y matching | ⬜ |
+| 8 | Comparador | ⬜ |
+| 9 | Frontend | ⬜ |
+| 10 | Integraciones adicionales | ⬜ |
+| 11 | Funciones avanzadas | ⬜ |
+| 12 | Producción | ⬜ |
+
+---
+
+### Fase 0: Análisis y planificación
+**Entregables**: los 7 documentos de `docs/`.
+**Aceptación**: Roberth aprueba las decisiones D1–D6 de ARCHITECTURE.md (o las cambia).
+**Paso previo a D1**: correr `scripts/probe-mercadolibre.mjs` con una app registrada en ML Developers y analizar la cobertura del catálogo (pedido por Roberth el 2026-12-10).
+
+### Fase 1: Infraestructura
+**Entregables**
+- Monorepo pnpm (`apps/api`, `apps/web`, `packages/shared`), TypeScript estricto, ESLint + Prettier, reglas de límites entre módulos.
+- NestJS base: config validada con zod, `nestjs-pino`, `AllExceptionsFilter`, `ValidationPipe` global, helmet, CORS, throttler con Redis, `GET /health` (DB + Redis).
+- Vite + React + Tailwind + shadcn/ui vacío con layout base.
+- Docker Compose: `postgres`, `redis`, `api`, `web` (dev con hot reload).
+- CI (GitHub Actions): lint, typecheck, tests.
+**Aceptación**: `docker compose up` levanta todo; `/health` responde OK; un error forzado devuelve JSON uniforme sin stack; falta de env obligatoria impide arrancar; CI verde.
+
+### Fase 2: Base de datos
+**Entregables**: schema Prisma de DATABASE_DESIGN.md, migración inicial + índices `pg_trgm`/FTS, seed (tiendas, categorías base), `PrismaService`, módulos Users y Auth (registro, login, refresh con rotación, guards).
+**Aceptación**: `prisma migrate deploy` limpio; tests de integración de Auth contra Postgres real (Testcontainers o compose de test); refresh token reutilizado = revocación de la familia.
+
+### Fase 3: Sistema de IA
+**Entregables**: `AIProvider`, `OpenAIProvider`, `AnthropicProvider`, `AIProviderFactory`, `AiUsageService`, presupuestos en Redis, `FakeAIProvider`.
+**Aceptación**: cambiar `AI_PROVIDER` sin tocar código cambia el proveedor; ambos adaptadores pasan la misma suite de contrato (chat, tool call, salida estructurada, error mapping) con fixtures; prueba manual real con cada proveedor documentada.
+
+### Fase 4: Conversaciones
+**Entregables**: módulos Conversations y AI Assistant: perfiles de categoría (mínimo 5: armarios, escritorios, laptops, refrigeradoras, genérico), `AIOrchestratorService`, tools `update_criteria` y `search_products` (contra un `ProductSearchService` stub), `GroundingGuard`, endpoint SSE.
+**Aceptación**: el ejemplo "armario" pregunta ≤ 2 cosas por turno y termina en un `ProductSearchQuery` válido; cambiar preferencia a mitad actualiza criterios; tests del guard con precios/URLs inventados; evals guionados pasan con ambos proveedores.
+
+### Fase 5: Motor de búsqueda
+**Entregables**: `StoreProvider`, `StoreProviderRegistry`, `ProductSearchService` (fan-out, timeouts, reintentos, circuit breaker, caché, ranking, paginación), `NormalizedOffer` en `shared`, `DemoStoreProvider` con fixtures marcados, `ProductCatalogService.upsertOffers`.
+**Aceptación**: con 2 providers fake (uno lento y uno que falla), la búsqueda devuelve resultados del sano y `storeStatuses` correcto dentro del timeout; segunda búsqueda igual sale de caché; el catálogo y la tool del chat usan el mismo servicio.
+
+> Nota: el modelo `NormalizedOffer` se define aquí (no en la Fase 7), porque el conector de la Fase 6 ya debe devolverlo. La Fase 7 se centra en matching y deduplicación.
+
+### Fase 6: Integración Mercado Libre
+**Entregables**: script de sondeo y su resultado en INTEGRATIONS.md, `MercadoLibreProvider` (catálogo `/products/search` + `/products/{id}/items`, `/items?ids=` para detalle, búsqueda pública tras flag), gestión de token, rate limiter, mapper a `NormalizedOffer` y `ProductAttribute`, mapeo de categorías ML → internas.
+**Aceptación**: tests del mapper con respuestas reales grabadas; test de integración opcional (`ML_LIVE_TESTS=true`) contra la API real; cobertura medida para 10 búsquedas del dominio y documentada. **Si la cobertura es insuficiente, se revisa D1 antes de seguir.**
+
+### Fase 7: Normalización y matching
+**Entregables**: normalización de unidades (cm, kg), colores y materiales; matching *idéntico* por GTIN, ID de catálogo de tienda y marca+modelo; `ProductRelation` para equivalentes/alternativos (solo reglas en esta fase); deduplicación en resultados.
+**Aceptación**: suite de casos (mismo producto en dos variantes de color **no** se fusiona; mismo nombre distinto modelo **no** se fusiona; mismo GTIN sí).
+
+### Fase 8: Comparador
+**Entregables**: `PriceComparisonService` (diferencias de atributos, precio total con envío cuando se conoce, ranking según preferencias con explicación por regla), tool `compare_offers`, endpoints.
+**Aceptación**: cada celda de la comparación incluye tienda y `fetchedAt`; "mejor opción" es reproducible y explicable sin IA.
+
+### Fase 9: Frontend
+**Entregables**: home, chat (SSE, chips de preguntas, tarjetas, filtros editables), catálogo (filtros, orden, paginación), comparador, favoritos, login. Responsive mobile-first.
+**Aceptación**: flujos e2e con Playwright (buscar → comparar → ir a la tienda; chat armario → resultados → refinar); Lighthouse accesibilidad ≥ 90; ninguna clave en el bundle.
+
+### Fase 10: Integraciones adicionales
+Depende de acuerdos o feeds autorizados (ver INTEGRATIONS.md §5). Incluye `FeedStoreProvider` si se consigue un feed.
+
+### Fase 11: Funciones avanzadas
+Alertas de precio (Notifications), gráficos de historial, Recommendations, matching asistido por IA con revisión.
+
+### Fase 12: Producción
+Dockerfiles multi-stage, despliegue, backups, observabilidad (logs centralizados, métricas, alertas), hardening, revisión de seguridad, pruebas de carga básicas.
+
+## Estimación orientativa
+
+Para una persona a tiempo parcial (~15–20 h/semana): Fases 1–9 (MVP) en **10–14 semanas**. La mayor incertidumbre está en la Fase 6 por las restricciones de Mercado Libre.
