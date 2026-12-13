@@ -5,11 +5,14 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
 import { validateEnv, type Env } from './config/env.schema';
-import { DatabaseModule } from './infrastructure/database/database.module';
+import { AccessTokenModule } from './infrastructure/auth/access-token.module';
 import { LoggerModule } from './infrastructure/logger/logger.module';
+import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { REDIS_CLIENT } from './infrastructure/redis/redis.constants';
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -20,7 +23,8 @@ import { HealthModule } from './modules/health/health.module';
       validate: validateEnv,
     }),
     LoggerModule,
-    DatabaseModule,
+    PrismaModule,
+    AccessTokenModule,
     RedisModule,
     ThrottlerModule.forRootAsync({
       inject: [ConfigService, REDIS_CLIENT],
@@ -36,6 +40,8 @@ import { HealthModule } from './modules/health/health.module';
       }),
     }),
     HealthModule,
+    UsersModule,
+    AuthModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

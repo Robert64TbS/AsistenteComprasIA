@@ -63,7 +63,11 @@ services:
 
   api:
     <<: *node-service
-    command: pnpm --filter @asistente-compras/api dev
+    # Aplica migraciones y el seed (idempotente) antes de arrancar con hot reload.
+    command: >-
+      sh -c "pnpm --filter @asistente-compras/api db:migrate &&
+      pnpm --filter @asistente-compras/api db:seed &&
+      pnpm --filter @asistente-compras/api dev"
     environment:
       <<: *node-env
       NODE_ENV: development
@@ -72,6 +76,8 @@ services:
       REDIS_URL: redis://redis:6379
       CORS_ORIGIN: http://localhost:5173
       LOG_LEVEL: info
+      # Solo desarrollo. En producción se genera uno propio (ver docs/DEPLOYMENT.md).
+      JWT_ACCESS_SECRET: desarrollo-local-no-usar-en-produccion-0123456789
     ports:
       - '3000:3000'
     depends_on:

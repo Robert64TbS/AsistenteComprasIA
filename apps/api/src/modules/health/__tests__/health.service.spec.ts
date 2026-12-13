@@ -1,12 +1,12 @@
 import { HealthResponseSchema } from '@asistente-compras/shared';
 import type Redis from 'ioredis';
-import type { Pool } from 'pg';
+import type { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { HealthService } from '../health.service';
 
 function createService(db: () => Promise<unknown>, redis: () => Promise<unknown>) {
-  const pool = { query: jest.fn(db) } as unknown as Pool;
+  const prisma = { $queryRaw: jest.fn(db) } as unknown as PrismaService;
   const client = { ping: jest.fn(redis) } as unknown as Redis;
-  return new HealthService(pool, client);
+  return new HealthService(prisma, client);
 }
 
 describe('HealthService', () => {

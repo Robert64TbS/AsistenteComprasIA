@@ -1,8 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { HealthCheckStatus, HealthResponse } from '@asistente-compras/shared';
 import type Redis from 'ioredis';
-import type { Pool } from 'pg';
-import { PG_POOL } from '../../infrastructure/database/database.constants';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { REDIS_CLIENT } from '../../infrastructure/redis/redis.constants';
 
 const CHECK_TIMEOUT_MS = 2_000;
@@ -35,13 +34,13 @@ async function timed(check: () => Promise<unknown>): Promise<CheckResult> {
 @Injectable()
 export class HealthService {
   constructor(
-    @Inject(PG_POOL) private readonly pool: Pool,
+    private readonly prisma: PrismaService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   async check(): Promise<HealthResponse> {
     const [database, redis] = await Promise.all([
-      timed(() => this.pool.query('SELECT 1')),
+      timed(() => this.prisma.$queryRaw`SELECT 1`),
       timed(() => this.redis.ping()),
     ]);
     const healthy = database.status === 'up' && redis.status === 'up';
