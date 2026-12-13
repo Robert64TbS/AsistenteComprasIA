@@ -1,0 +1,38 @@
+{
+  "site_id": "MPE",
+  "paging": { "total": 1520, "offset": 0, "limit": 2 },
+  "results": [
+    {
+      "id": "MPE700000001",
+      "title": "Ropero 3 Puertas Melamina 120 Cm Nogal",
+      "price": 589,
+      "currency_id": "PEN",
+      "available_quantity": 5,
+      "condition": "new",
+      "permalink": "https://articulo.mercadolibre.com.pe/MPE-700000001-ropero-3-puertas-_JM",
+      "thumbnail": "http://http2.mlstatic.com/D_789-I.jpg",
+      "category_id": "MPE1610",
+      "domain_id": "MPE-WARDROBES",
+      "catalog_product_id": null,
+      "shipping": { "free_shipping": false },
+      "attributes": [
+        { "id": "BRAND", "name": "Marca", "value_name": "Muebles Lima" },
+        {
+          "id": "WIDTH",
+          "name": "Ancho",
+          "value_name": "120 cm",
+          "value_struct": { "number": 120, "unit": "cm" }
+        },
+        { "id": "MAIN_MATERIAL", "name": "Material principal", "value_name": "Melamina" },
+        { "id": "DOORS_NUMBER", "name": "Cantidad de puertas", "value_name": "3" }
+      ]
+    },
+    {
+      "id": "MPE700000002",
+      "title": "Ropero sin precio",
+      "price": null,
+      "currency_id": "PEN",
+      "available_quantity": 1
+    }
+  ]
+}

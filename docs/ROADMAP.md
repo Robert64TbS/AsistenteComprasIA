@@ -28,10 +28,10 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 2 | Base de datos | 🟨 implementada, pendiente de aprobación |
 | 3 | Sistema de IA | 🟨 implementada, falta la prueba con claves reales |
 | 4 | Conversaciones | 🟨 implementada, faltan los evals con proveedores reales |
-| 5 | Motor de búsqueda | ⬜ |
-| 6 | Integración Mercado Libre | ⬜ |
-| 7 | Normalización y matching | ⬜ |
-| 8 | Comparador | ⬜ |
+| 5 | Motor de búsqueda | 🟨 implementada, pendiente de aprobación |
+| 6 | Integración Mercado Libre | 🟨 implementada con fixtures sintéticos; falta la prueba en vivo (D1) |
+| 7 | Normalización y matching | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
+| 8 | Comparador | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 9 | Frontend | ⬜ |
 | 10 | Integraciones adicionales | ⬜ |
 | 11 | Funciones avanzadas | ⬜ |
@@ -87,19 +87,27 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 **Entregables**: `StoreProvider`, `StoreProviderRegistry`, `ProductSearchService` (fan-out, timeouts, reintentos, circuit breaker, caché, ranking, paginación), `NormalizedOffer` en `shared`, `DemoStoreProvider` con fixtures marcados (D2), `ProductCatalogService.upsertOffers`, `ZodValidationPipe` para los endpoints que reciben `ProductSearchQuery` (A9).
 **Aceptación**: con 2 providers fake (uno lento y uno que falla), la búsqueda devuelve resultados del sano y `storeStatuses` correcto dentro del timeout; segunda búsqueda igual sale de caché; el catálogo y la tool del chat usan el mismo servicio.
 
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`. Los criterios de aceptación pasan en e2e (providers falsos lento y caído, caché, chat y catálogo con el mismo servicio). Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-5-motor-de-búsqueda).
+
 > Nota: el modelo `NormalizedOffer` se define aquí (no en la Fase 7), porque el conector de la Fase 6 ya debe devolverlo. La Fase 7 se centra en matching y deduplicación.
 
 ### Fase 6: Integración Mercado Libre
 **Entregables**: script de sondeo y su resultado en INTEGRATIONS.md, `MercadoLibreProvider` (catálogo `/products/search` + `/products/{id}/items`, `/items?ids=` para detalle, búsqueda pública tras flag), gestión de token, rate limiter, mapper a `NormalizedOffer` y `ProductAttribute`, mapeo de categorías ML → internas.
 **Aceptación**: tests del mapper con respuestas reales grabadas; test de integración opcional (`ML_LIVE_TESTS=true`) contra la API real; cobertura medida para 10 búsquedas del dominio y documentada. **Si la cobertura es insuficiente, se revisa D1 antes de seguir.**
 
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`. Los tests usan respuestas **sintéticas** (no hay credenciales en el entorno donde se hizo), no grabadas. La prueba en vivo y la medición de cobertura están escritas y esperan credenciales (INTEGRATIONS.md §2.4). Se siguió con las fases 7 en adelante sin cerrar D1, por pedido de Roberth. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-6-integración-mercado-libre).
+
 ### Fase 7: Normalización y matching
 **Entregables**: normalización de unidades (cm, kg), colores y materiales; matching *idéntico* por GTIN, ID de catálogo de tienda y marca+modelo normalizados (`brandKey`/`modelKey`); `ProductRelation` para equivalentes/alternativos (solo reglas en esta fase); deduplicación en resultados.
 **Aceptación**: suite de casos (mismo producto en dos variantes de color **no** se fusiona; mismo nombre distinto modelo **no** se fusiona; mismo GTIN sí).
 
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`. La suite `test/matching.e2e-spec.ts` cubre los tres casos de aceptación. Dos colores comparten `Product` pero tienen `ProductVariant` distinta, así que nunca se mezclan como la misma oferta. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-7-normalización-y-matching).
+
 ### Fase 8: Comparador
 **Entregables**: `PriceComparisonService` (diferencias de atributos, precio total con envío cuando se conoce, ranking según preferencias con explicación por regla), tool `compare_offers`, endpoints.
 **Aceptación**: cada celda de la comparación incluye tienda y `fetchedAt`; "mejor opción" es reproducible y explicable sin IA.
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`: `POST /api/v1/compare` (público) y la tool `compare_offers` del chat, con la misma lógica. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-8-comparador).
 
 ### Fase 9: Frontend
 **Entregables**: home, chat (SSE, chips de preguntas, tarjetas, filtros editables), catálogo (filtros, orden, paginación), comparador, favoritos, login. Responsive mobile-first.

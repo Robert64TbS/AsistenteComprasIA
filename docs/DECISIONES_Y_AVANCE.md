@@ -165,3 +165,208 @@
   cuestan dinero. Te toca: con las claves en `apps/api/.env`, correr
   `AI_PROVIDER=anthropic pnpm --filter api eval` y lo mismo con `openai`. Si un caso falla, el
   log muestra la conversación y qué comprobación no se cumplió.
+
+## Fase 5: Motor de búsqueda
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `packages/shared`: `NormalizedOffer` y `NormalizedAttribute` (lo que devuelve cualquier
+  conector), `OfferSummary.productId`, condición `unknown`, `StoreSummary`, `CategorySummary`,
+  `OfferIdsQuery` y `searchTokens()` (palabras de búsqueda sin tildes ni palabras vacías).
+- Módulo `integrations`: interfaz `StoreProvider`, `ProviderError` (qué errores se reintentan,
+  `Retry-After`, cuánto abrir el circuito), `StoreProviderRegistry` (qué tiendas se consultan y
+  por qué se omiten las demás), `DemoStoreProvider` con 32 productos de ejemplo marcados como
+  demo (D2) y `UnavailableStoreProvider` para Falabella y Sodimac.
+- Módulo `product-catalog`: `upsertOffers` (oferta + atributos + historial de precios en una
+  transacción, evento `offer.updated` cuando cambia el precio), `GET /offers?ids=`,
+  `GET /offers/:id`, `GET /stores`, `GET /categories`.
+- Módulo `product-search`: `POST /search` (sin sesión, 30 por minuto) y el mismo
+  `ProductSearchService` para el chat. Consulta las tiendas en paralelo con tiempo máximo,
+  reintentos con espera creciente, circuito por tienda en Redis, valida cada oferta con zod,
+  quita duplicados, filtra, ordena, guarda en la BD y en caché, y pagina.
+- `DomainEventsService` propio (eventos en el mismo proceso) en lugar de `@nestjs/event-emitter`.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| La caché guarda la **lista ordenada completa** de IDs por búsqueda (sin página) y las páginas salen de ahí | Cambiar de página no vuelve a consultar tiendas y el orden no salta entre páginas | Cachear cada página por separado |
+| En un acierto de caché las ofertas se leen de la BD por ID | La caché pesa poco y los datos salen de una sola fuente | Guardar las ofertas completas en Redis |
+| Si alguna tienda falló, la caché dura 60 s (no 10 min); si fallaron todas, no se guarda | Una caída pasajera no deja resultados incompletos 10 minutos | El mismo TTL siempre |
+| Solo ofertas en soles; las agotadas no se muestran | Comparar precios en distintas monedas engaña; una agotada no se puede comprar | Convertir monedas / mostrar agotadas al final |
+| Si un atributo exigido **contradice** la oferta, se descarta; si la tienda no lo informa, se mantiene con menos puntaje | Muchas tiendas no informan medidas; descartarlas dejaría la búsqueda vacía | Descartar todo lo que no informa el atributo |
+| Puntaje: texto 50 %, preferencias 25 %, precio 15 %, disponibilidad 10 %, empate por tienda e ID | Reproducible y explicable, sin IA | Ordenar con IA |
+| Circuito por tienda en Redis (3 fallos seguidos → 5 min cerrado; el conector puede pedir más, p. ej. 403) | Compartido entre instancias y no castiga la búsqueda con tiendas caídas | Circuito en memoria por proceso |
+| Los reintentos caben dentro del tiempo máximo de la tienda, y se espera con `Promise.race` aunque el conector ignore la señal de cancelar | Una tienda lenta nunca alarga la búsqueda más allá del límite | Confiar en que cada conector respete el `AbortSignal` |
+| Ofertas inválidas del conector (precio ≤ 0, campos faltantes) se descartan y se registran | Un dato malo de una tienda no tumba la búsqueda | Fallar toda la tienda |
+| `SearchQuery` se guarda solo cuando la búsqueda no sale de caché | Evita filas repetidas por cambiar de página | Guardar cada llamada |
+| Las tiendas sin conector aparecen en `storeStatuses` como `not_configured` con un mensaje | La UI puede explicar por qué no hay resultados de Falabella o Sodimac | Ocultarlas |
+| Eventos de dominio con un `EventEmitter` propio | `@nestjs/event-emitter` v12 solo trae ESM y rompe Jest; con un solo proceso basta | BullMQ desde ya |
+| Tienda demo activa por defecto salvo en producción (`ENABLE_DEMO_STORE`) | Desarrollo y pruebas funcionan sin credenciales de ML | Activarla a mano siempre |
+| Sin limitador de concurrencia por tienda ni "single-flight" en el motor | El límite de peticiones vive en cada conector (Fase 6); el single-flight se agrega si las métricas lo piden | Implementarlos ya sin datos |
+
+### Verificado
+
+- e2e con tres tiendas falsas (sana, lenta de 4 s y caída con 503): la búsqueda responde dentro
+  del tiempo con resultados de la sana y `storeStatuses` = ok / timeout / error; la caída se
+  reintenta; la segunda búsqueda igual sale de caché (página 2 incluida); se guarda el historial
+  de precios cuando cambia; el circuito se abre y la tienda se omite; `GET /offers` respeta el
+  orden y da 400 / 404.
+- e2e con la tienda demo: catálogo y chat usan el mismo motor (`SearchQuery` con origen `CHAT`).
+- Unit: ranking, filtros, hash de criterios, reintentos, errores de proveedor y tienda demo.
+- lint, formato, typecheck, unit (104) y e2e (42).
+
+### No verificado
+
+- Rendimiento con tiendas reales y muchos usuarios a la vez (se mide en la Fase 12).
+
+## Fase 6: Integración Mercado Libre
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `MercadoLibreClient`: token de aplicación en Redis con lock, límite de peticiones por segundo
+  compartido, errores convertidos a `ProviderError` (429/5xx reintentables, `Retry-After`),
+  respuestas validadas con zod.
+- `MercadoLibreStoreProvider`: búsqueda por catálogo (por defecto) y pública (con flag),
+  detalle y disponibilidad con `/items?ids=` en lotes de 20, `healthCheck`.
+- Mapper a `NormalizedOffer`: identidad (marca, modelo, GTIN), atributos con unidades
+  normalizadas, disponibilidad según stock, enlaces solo a `mercadolibre.com.pe`, dominios de ML
+  a categorías internas.
+- Fixtures **sintéticos** en `src/modules/integrations/__tests__/fixtures/mercadolibre/` con un
+  README que lo dice, prueba en vivo (`ML_LIVE_TESTS=true`) y medición de cobertura de 10
+  búsquedas en `mercadolibre.live.spec.ts`.
+- Variables `ML_*` en `env.schema.ts` y `.env.example`; INTEGRATIONS.md §2.4.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| **D1 sigue abierta**: se implementó el conector igual y se continuó con las fases siguientes | Pediste avanzar con todas las fases; el conector y el motor no cambian según el resultado, solo cuánto rinde ML | Detener el roadmap hasta tener el sondeo |
+| Fixtures sintéticos, marcados como tales | No hay credenciales ni red hacia ML en este entorno; mejor decirlo que hacerlos pasar por grabados | Inventar "respuestas grabadas" |
+| Catálogo por defecto; búsqueda pública solo con flag | `/sites/MPE/search` da 403 a apps comunes (reportado) | Intentar siempre la pública primero (una petición perdida por búsqueda) |
+| Un 403 de la búsqueda pública la pausa 6 h **en el proceso** y la búsqueda sigue por catálogo | No se pierde la búsqueda del usuario; con pocas instancias el costo es un 403 cada 6 h por instancia | Abrir el circuito de toda la tienda (dejaría a ML fuera aunque el catálogo funcione) |
+| 6 productos × 5 ofertas por búsqueda, 3 en paralelo | Unas 9 peticiones a 5 por segundo caben en el tiempo máximo de 6 s por tienda | Traer 20 productos (no entra en el tiempo) |
+| Si falla `/items`, las ofertas salen con datos del catálogo | El precio y la condición ya vienen en `/products/{id}/items`; falta solo el stock y el enlace exacto | Descartar las ofertas |
+| Producto con 404 en `/products/{id}/items` no cuenta como fallo | Es un producto sin ofertas activas | Tratarlo como error |
+| Atributos del catálogo mandan sobre los del ítem | Los normaliza ML; los del vendedor son más sucios | Los del ítem primero |
+| Atributos conocidos con claves propias y unidades convertidas; el resto con el ID de ML | Los filtros (`width_cm`, `ram_gb`…) funcionan igual en todas las tiendas | Guardar todo tal cual (no se podría filtrar) |
+| Sin filtro de condición en la llamada a ML; filtra el motor | Los IDs de valor de `ITEM_CONDITION` para MPE no están verificados | Mandar los IDs de otros sitios |
+| Enlaces solo a `mercadolibre.com.pe`; si no, el enlace estándar del ítem | Evita mandar al usuario a un sitio que no es ML | Confiar en el `permalink` siempre |
+| Límite de peticiones con ventana de 1 s en Redis | Compartido entre instancias y simple | Token bucket en memoria (cada instancia con su propio límite) |
+| Token de aplicación en Redis sin cifrar, con TTL | Es un token de app de corta vida, sin datos de usuarios; Redis no se expone | Cifrarlo (más piezas sin beneficio claro) |
+
+### Verificado
+
+- Unit con fixtures sintéticos: mapper (atributos, unidades, GTIN, enlaces, categorías,
+  disponibilidad), flujo de catálogo completo, token reutilizado y renovado ante 401, 429 con
+  `Retry-After`, respuesta con forma inesperada, fallo parcial y total, caída de `/items`,
+  búsqueda pública con rango de precios y con 403, lotes de `/items`, tienda sin credenciales.
+- e2e: sin credenciales Mercado Libre sale "no configurada" y la búsqueda sigue con las demás.
+
+### No verificado
+
+- **Nada contra la API real**: forma exacta de las respuestas en MPE, nombres de dominios y
+  atributos, duración del token, límite real de peticiones y la cobertura del catálogo (D1).
+  Se verifica con `ML_LIVE_TESTS=true` (INTEGRATIONS.md §2.4).
+
+## Fase 7: Normalización y matching
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `shared`: `normalizeColor` (sinónimos en español e inglés: negra → negro, inox → acero
+  inoxidable…), `normalizeMaterial` (melamine → melamina, madera maciza → madera…) y
+  `convertUnit` (cm/mm/m/pulgadas, kg/g/lb, L/ml).
+- `ProductMatchingService` (módulo `product-catalog`): al guardar cada oferta busca su producto en
+  este orden: **GTIN** → **ID de catálogo de la misma tienda** (`externalProductId`, p. ej. el
+  producto de catálogo de ML) → **marca + modelo normalizados** (`brandKey`/`modelKey`). Si no hay
+  ninguno de los tres, la oferta queda **sin producto** (no se adivina por el título).
+- Variantes: dentro del producto, la variante se encuentra por GTIN o, si no hay, por color
+  normalizado. Dos colores = mismo `Product`, distinta `ProductVariant`.
+- Relaciones entre productos **distintos** (`ProductRelation`) por reglas de atributos por
+  categoría (`relation-rules.ts`): `EQUIVALENT` si coinciden todos los atributos clave
+  comparables (mínimo 2), `ALTERNATIVE` si coincide la mitad o más. Se calculan en segundo plano
+  después de cada búsqueda. Nuevo valor `ATTRIBUTE_RULES` en `MatchMethod` (migración
+  `20261213233000_match_method_attribute_rules`).
+- Deduplicación en resultados: por tienda queda una oferta por variante (o por producto de
+  catálogo de ML), la mejor según el ranking; así no salen 5 vendedores del mismo celular negro.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Orden GTIN → ID de catálogo de la tienda → marca+modelo | Del dato más fiable al menos fiable | Usar el que aparezca primero |
+| **Nunca** unir por título ni por similitud de texto | Dos roperos "3 puertas 120 cm" de modelos distintos no son el mismo; un falso "idéntico" engaña al comparar precios | Fuzzy matching por título |
+| Oferta sin GTIN, marca+modelo ni ID de catálogo queda sin producto | Mejor no unir que unir mal; igual sale en búsquedas | Crear un producto por oferta (llenaría la tabla de productos de una sola oferta) |
+| Colores como variantes del mismo producto | Es lo que pide la aceptación ("no se fusiona") sin perder que es el mismo modelo, útil para "también en azul" | Productos separados por color (se pierde la relación) |
+| Si GTIN y marca+modelo apuntan a productos distintos, gana el GTIN y queda un aviso en el log | El GTIN es un código del fabricante; marca/modelo los escribe la tienda | Rechazar la oferta |
+| Relaciones solo por reglas, con método propio `ATTRIBUTE_RULES` (migración nueva) | El roadmap pide solo reglas en esta fase; un método propio permite recalcularlas sin tocar las `MANUAL` | Reusar `AI_SUGGESTED` (mentiría sobre el origen) |
+| Relaciones en segundo plano tras la búsqueda | No suman tiempo a la respuesta | Calcularlas dentro de la búsqueda |
+| Candidatos: misma categoría, con ofertas de los últimos 30 días, máx. 200 | Acota el costo; los productos viejos no aportan | Comparar contra todo el catálogo |
+| Si dos guardados simultáneos chocan (P2002), se reintenta una vez | Dos búsquedas a la vez pueden crear el mismo producto | Bloqueo explícito |
+
+### Verificado
+
+- e2e (`test/matching.e2e-spec.ts`, 9 casos): mismo GTIN en dos tiendas → mismo producto y
+  variante (incluido GTIN con cero a la izquierda); GTIN manda sobre el modelo; dos colores →
+  mismo producto, variantes distintas, y "Negra" en otra tienda cae en la variante "Negro";
+  mismo título y distinto modelo → productos distintos; sin datos → sin producto; mismo
+  producto de catálogo de ML → unido aunque falte la marca; categoría heredada; refrigeradoras
+  parecidas → `EQUIVALENT`, distinta → sin relación.
+- Unit: reglas de relación y deduplicación por tienda y variante.
+
+### No verificado
+
+- Que los GTIN y modelos de ML vengan bien llenados en ofertas reales (depende de la prueba en
+  vivo). Las tolerancias de las reglas (10 % en capacidad y ancho, etc.) son una primera versión.
+
+## Fase 8: Comparador
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `shared/comparison.ts`: contratos `CompareRequest`, `Comparison` (filas con celdas que llevan
+  tienda y `fetchedAt`, totales, ranking con razones, reglas aplicadas), etiquetas de atributos
+  (`ATTRIBUTE_LABELS`) y `matchAttributeValue`, que ahora usan **el mismo** filtro de la búsqueda
+  y el comparador.
+- Módulo `price-comparison`: `PriceComparisonService` y `buildComparison` (función pura).
+  `POST /api/v1/compare`, público (D3), de 2 a 4 ofertas guardadas, sin llamar a tiendas ni a la IA.
+- Chat: tool `compare_offers` (toma presupuesto y preferencias de la conversación), evento SSE
+  `comparison` para pintar la tabla, regla nueva en el prompt ("no calcules totales por tu
+  cuenta") y el modo demo entiende "compáralas" (compara las 3 más baratas de la última búsqueda).
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Mejor opción por reglas fijas: descartar (agotada, otra moneda, fuera de presupuesto, no cumple requisito) → menor total con envío → más preferencias → stock → envío informado → dato más reciente → ID | Reproducible y explicable, como pide la aceptación; el último criterio (ID) garantiza que nunca hay empate | Puntaje con pesos (difícil de explicar en una frase) o que lo decida la IA |
+| Prioridad elegible: `total` (por defecto) o `match` | A veces importa más que cumpla lo pedido que ahorrar S/ 20 | Un solo criterio |
+| El presupuesto se compara con el **precio** (igual que la búsqueda); si con envío lo pasa, se avisa | Que una oferta que salió en la búsqueda no desaparezca al comparar | Usar el total con envío (inconsistente con la búsqueda) |
+| Envío desconocido no se suma y se avisa "el total puede subir"; a igualdad, gana la de envío informado | No inventar un costo de envío | Suponer un costo promedio |
+| La razón principal de la mejor opción es la regla que la separa de la segunda, con montos | Es lo que una persona quiere saber ("¿por qué esta?") | Listar todas las reglas para cada oferta |
+| `matchAttributeValue` pasó a `shared` y la usan el filtro de búsqueda y el comparador | Que "cumple melamina" signifique lo mismo en los dos lados (y en el frontend) | Dos implementaciones |
+| La tool `compare_offers` devuelve al modelo solo diferencias y razones, compactas | Menos tokens y menos espacio para que la IA "interprete" números | Mandar la tabla completa |
+| No se implementó `get_offer_details` | No hizo falta: la búsqueda ya da los atributos clave y el comparador el resto | Una tool más que mantener |
+| No se agregó `GET /products/:id` | No lo pide la fase; el frontend compara ofertas, no productos | Adelantarlo sin uso |
+
+### Verificado
+
+- Unit (`build-comparison.spec.ts`): total con envío y envío gratis, celdas con tienda y fecha,
+  descartes con su razón, prioridad `match`, mismo resultado con otro orden de entrada,
+  desempate por stock, sin mejor opción si nada pasa. `shared`: `matchAttributeValue` y el
+  contrato.
+- e2e (`test/compare.e2e-spec.ts`, con la tienda DEMO y Postgres reales): `/compare` público,
+  celdas con tienda y fecha, misma mejor opción en orden inverso, 400 y 404; en el chat,
+  "Compáralas" emite la tabla con el presupuesto de la conversación y el turno destaca la mejor.
+- Suite completa: 134 unit, 55 e2e, lint, typecheck, formato y build.
+
+### No verificado
+
+- Cómo explica un modelo real (OpenAI/Anthropic) las razones de `compare_offers`: los evals con
+  proveedores reales necesitan claves.

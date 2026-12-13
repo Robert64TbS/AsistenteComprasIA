@@ -107,6 +107,36 @@ const baseEnvSchema = z.object({
   AI_DAILY_TOKEN_BUDGET_USER: z.coerce.number().int().positive().default(200_000),
   AI_DAILY_TOKEN_BUDGET_GLOBAL: z.coerce.number().int().positive().default(5_000_000),
   AI_PRICING_JSON: aiPricingJson,
+
+  // ─── Búsqueda (Fase 5) ───
+  /** Tienda DEMO (D2). Por defecto activa salvo en producción. */
+  ENABLE_DEMO_STORE: booleanFlag.optional(),
+  /** Tiempo máximo por tienda, reintentos incluidos (ARCHITECTURE.md §5.1). */
+  SEARCH_STORE_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(6000),
+  /** Reintentos ante errores transitorios (5xx, 429, red). Nunca en 4xx. */
+  SEARCH_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  SEARCH_MAX_RESULTS_PER_STORE: z.coerce.number().int().min(1).max(200).default(48),
+  SEARCH_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
+  /** Fallos seguidos que abren el circuit breaker de una tienda. */
+  CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(3),
+  CIRCUIT_OPEN_SECONDS: z.coerce.number().int().min(10).max(86_400).default(300),
+
+  // ─── Mercado Libre (Fase 6) ───
+  /** Credenciales de la app de ML Developers. Sin ellas la tienda sale como "no configurada". */
+  ML_CLIENT_ID: optionalString,
+  ML_CLIENT_SECRET: optionalString,
+  ML_SITE_ID: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .default('MPE'),
+  ML_API_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.mercadolibre.com'),
+  /** Límite propio de peticiones por segundo a ML (el real no está publicado). */
+  ML_MAX_RPS: z.coerce.number().int().min(1).max(50).default(5),
+  /** `/sites/{id}/search` devuelve 403 a apps comunes (INTEGRATIONS.md §2.1). */
+  ML_PUBLIC_SEARCH_ENABLED: booleanFlag.default(false),
+  /** Productos de catálogo que se consultan por búsqueda (cada uno es una petición más). */
+  ML_CATALOG_PRODUCTS_PER_SEARCH: z.coerce.number().int().min(1).max(20).default(6),
+  ML_ITEMS_PER_PRODUCT: z.coerce.number().int().min(1).max(20).default(5),
 });
 
 export const envSchema = baseEnvSchema.superRefine((env, ctx) => {

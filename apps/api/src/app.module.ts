@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type Redis from 'ioredis';
 import { validateEnv, type Env } from './config/env.schema';
 import { AccessTokenModule } from './infrastructure/auth/access-token.module';
+import { EventsModule } from './infrastructure/events/events.module';
 import { LoggerModule } from './infrastructure/logger/logger.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { REDIS_CLIENT } from './infrastructure/redis/redis.constants';
@@ -14,6 +15,9 @@ import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConversationsModule } from './modules/conversations/conversations.module';
 import { HealthModule } from './modules/health/health.module';
+import { PriceComparisonModule } from './modules/price-comparison/price-comparison.module';
+import { ProductCatalogModule } from './modules/product-catalog/product-catalog.module';
+import { ProductSearchModule } from './modules/product-search/product-search.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -25,6 +29,7 @@ import { UsersModule } from './modules/users/users.module';
       validate: validateEnv,
     }),
     LoggerModule,
+    EventsModule,
     PrismaModule,
     AccessTokenModule,
     RedisModule,
@@ -44,6 +49,9 @@ import { UsersModule } from './modules/users/users.module';
     HealthModule,
     UsersModule,
     AuthModule,
+    ProductCatalogModule,
+    ProductSearchModule,
+    PriceComparisonModule,
     ConversationsModule,
     AiAssistantModule,
   ],

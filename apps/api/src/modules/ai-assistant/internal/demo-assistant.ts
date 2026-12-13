@@ -8,7 +8,7 @@ import {
 import type { AiChatRequest, AiMessage, FakeAiHandler, FakeAiReply } from '../../ai-providers';
 import { detectProfile, foldText, profileFor, type CategoryProfile } from '../category-profiles';
 import { extractAmounts, parseAmount } from './amounts';
-import { CRITERIA_MARKER } from './prompt-builder';
+import { CRITERIA_MARKER, LAST_OFFERS_MARKER } from './prompt-builder';
 
 /**
  * Asistente de reglas para `AI_PROVIDER=fake` (modo demo, D2): sin claves de IA el chat igual
@@ -26,6 +26,19 @@ export function createDemoAssistant(): FakeAiHandler {
     const userText = lastUser >= 0 ? (messages[lastUser]?.content ?? '') : '';
     const results = toolResultsAfter(messages, lastUser);
     const criteria = criteriaFromSystem(request);
+
+    // "Compáralas": compara las 3 más baratas de la última búsqueda con el comparador real.
+    const compared = results.find((r) => r.name === 'compare_offers');
+    if (compared) return comparisonReply(compared);
+    if (/\bcompar/u.test(foldText(userText))) {
+      const cheapest = lastOffersFromSystem(request)
+        .sort((a, b) => a.price - b.price)
+        .slice(0, 3);
+      if (cheapest.length >= 2) {
+        return callTool('compare_offers', { offerIds: cheapest.map((offer) => offer.id) });
+      }
+      return final({ message: 'Primero busquemos algo y luego comparo las mejores opciones.' });
+    }
 
     const update = results.find((r) => r.name === 'update_criteria');
     if (!update) {
@@ -99,6 +112,55 @@ interface UpdateResult {
 interface SearchResult {
   total: number;
   offers: { offerId: string; price: number; store: string; demo?: boolean }[];
+}
+
+interface CompareResult {
+  bestOfferId: string | null;
+  ranking: {
+    offerId: string;
+    store?: string;
+    total?: number;
+    excluded: boolean;
+    reasons: string[];
+  }[];
+}
+
+function comparisonReply(result: { isError: boolean; data: unknown }): FakeAiReply {
+  if (result.isError) {
+    return final({ message: 'No pude comparar esas ofertas. Probemos con una búsqueda nueva.' });
+  }
+  const data = result.data as CompareResult;
+  const best = data.ranking.find((entry) => entry.offerId === data.bestOfferId);
+  if (!best) {
+    return final({
+      message:
+        'Ninguna de esas ofertas cumple tus filtros (stock, presupuesto o requisitos). ¿Quieres que ajustemos algo?',
+    });
+  }
+  return final({
+    message: `Según las reglas del comparador, la mejor es la de ${best.store ?? 'la primera tienda'}: ${best.reasons[0] ?? ''}`,
+    highlightedOfferIds: data.ranking.filter((entry) => !entry.excluded).map((e) => e.offerId),
+    comparisonNotes: data.ranking
+      .filter((entry) => entry.reasons.length)
+      .map((entry) => ({
+        offerId: entry.offerId,
+        note: entry.reasons.slice(0, 2).join(' ').slice(0, 200),
+      })),
+  });
+}
+
+/** Ofertas que el prompt lista bajo `LAST_OFFERS_MARKER` (`- id | título | S/ precio | tienda`). */
+function lastOffersFromSystem(request: AiChatRequest): { id: string; price: number }[] {
+  const lines = request.system.split('\n');
+  const start = lines.indexOf(LAST_OFFERS_MARKER);
+  if (start < 0) return [];
+  const offers: { id: string; price: number }[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const match = /^- ([0-9a-f-]{36}) \|.*\| S\/ (\d+(?:\.\d+)?) \|[^|]*$/u.exec(line);
+    if (!match) break;
+    offers.push({ id: match[1] ?? '', price: Number(match[2]) });
+  }
+  return offers;
 }
 
 let callCounter = 0;

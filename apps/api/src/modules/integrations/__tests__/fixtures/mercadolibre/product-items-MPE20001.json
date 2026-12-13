@@ -1,0 +1,34 @@
+{
+  "paging": { "total": 3, "offset": 0, "limit": 5 },
+  "results": [
+    {
+      "item_id": "MPE600000001",
+      "price": 2499,
+      "original_price": 2899,
+      "currency_id": "PEN",
+      "condition": "new",
+      "seller_id": 111,
+      "category_id": "MPE1580",
+      "shipping": { "free_shipping": true }
+    },
+    {
+      "item_id": "MPE600000002",
+      "price": 2549.9,
+      "original_price": null,
+      "currency_id": "PEN",
+      "condition": "new",
+      "seller_id": 222,
+      "category_id": "MPE1580",
+      "shipping": { "free_shipping": false }
+    },
+    {
+      "item_id": "MPE600000003",
+      "price": 699,
+      "currency_id": "USD",
+      "condition": "new",
+      "seller_id": 333,
+      "category_id": "MPE1580",
+      "shipping": { "free_shipping": false }
+    }
+  ]
+}

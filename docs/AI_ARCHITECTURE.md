@@ -190,8 +190,8 @@ export const AssistantTurnSchema = z.object({
 |---|---|---|
 | `update_criteria` | Fusiona criterios nuevos con los de la conversación | Escribe `Conversation.criteria` |
 | `search_products` | Ejecuta `ProductSearchService.search` con el query validado | Devuelve lista compacta: `offerId`, título, precio, moneda, tienda, disponibilidad, atributos clave |
-| `get_offer_details` | Detalle de hasta 4 ofertas por ID | Lectura |
-| `compare_offers` | Llama a `PriceComparisonService` | Devuelve diferencias calculadas por código, no por la IA |
+| `get_offer_details` | Detalle de hasta 4 ofertas por ID | Lectura. **No implementada** (Fase 8): `search_products` ya da los atributos clave y `compare_offers` el detalle que importa para elegir |
+| `compare_offers` | Llama a `PriceComparisonService` con 2 a 4 `offerId` y el presupuesto y preferencias de la conversación | Devuelve diferencias, total con envío y mejor opción con razones, calculados por código. Emite el evento SSE `comparison` |
 
 Límite: **máximo 3 rondas de tool calls por turno**; si se supera, se corta y se responde con lo que haya.
 
