@@ -10,7 +10,7 @@
     "build:shared": "pnpm --filter @asistente-compras/shared build",
     "dev:api": "pnpm --filter @asistente-compras/api dev",
     "dev:web": "pnpm --filter @asistente-compras/web dev",
-    "lint": "eslint .",
+    "lint": "pnpm build:shared && eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm build:shared && pnpm -r --parallel typecheck",
