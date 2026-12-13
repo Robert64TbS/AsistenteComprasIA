@@ -1,6 +1,6 @@
 # Roadmap
 
-> Estado: **Fase 0 (borrador para aprobación)** · 2026-12-10
+> Estado: **Fase 1 en curso (pendiente de aprobación)** · Actualizado 2026-12-13
 
 ## Protocolo por fase (obligatorio)
 
@@ -23,8 +23,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 
 | # | Fase | Estado |
 |---|---|---|
-| 0 | Análisis y planificación | 🟨 esperando aprobación |
-| 1 | Infraestructura | ⬜ |
+| 0 | Análisis y planificación | 🟨 esperando aprobación (D1, D2, D3, D6 abiertas) |
+| 1 | Infraestructura | 🟨 implementada, pendiente de aprobación |
 | 2 | Base de datos | ⬜ |
 | 3 | Sistema de IA | ⬜ |
 | 4 | Conversaciones | ⬜ |
@@ -53,8 +53,13 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 - CI (GitHub Actions): lint, typecheck, tests.
 **Aceptación**: `docker compose up` levanta todo; `/health` responde OK; un error forzado devuelve JSON uniforme sin stack; falta de env obligatoria impide arrancar; CI verde.
 
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-1-infraestructura`, pendiente de la aprobación de Roberth. Arrancar la Fase 1 aplica de hecho D4 (monorepo pnpm) y D5 (shadcn/ui); D1, D2, D3 y D6 siguen abiertas y no bloquean esta fase.
+- Criterios verificados en local: `docker compose up` (postgres, redis, install, shared, api, web), `/health` 200 con ambos arriba y 503 si cae Redis, error forzado → JSON uniforme (test e2e), env faltante → la API termina con código 1 y lista las variables, hot reload de API y web.
+- Pendiente: primera corrida de CI en GitHub Actions (se verá en el PR).
+- Decisiones de implementación: NestJS 11, TypeScript 5.9, ESLint 10 con `eslint-plugin-boundaries` (no `dependency-cruiser`), storage de throttler `@nest-lab/throttler-storage-redis`. `/health` usa un `Pool` de `pg` mínimo (`infrastructure/database`) porque Prisma llega en la Fase 2; ahí se reemplaza por `PrismaService`.
+
 ### Fase 2: Base de datos
-**Entregables**: schema Prisma de DATABASE_DESIGN.md, migración inicial + índices `pg_trgm`/FTS, seed (tiendas, categorías base), `PrismaService`, módulos Users y Auth (registro, login, refresh con rotación, guards).
+**Entregables**: schema Prisma de DATABASE_DESIGN.md (reemplaza el `Pool` de `pg` que usa `/health` en la Fase 1), migración inicial + índices `pg_trgm`/FTS, seed (tiendas, categorías base), `PrismaService`, módulos Users y Auth (registro, login, refresh con rotación, guards).
 **Aceptación**: `prisma migrate deploy` limpio; tests de integración de Auth contra Postgres real (Testcontainers o compose de test); refresh token reutilizado = revocación de la familia.
 
 ### Fase 3: Sistema de IA

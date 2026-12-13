@@ -1,6 +1,6 @@
 # Arquitectura
 
-> Estado: **Fase 0 (borrador para aprobación)** · 2026-12-10
+> Estado: **Fase 0 (borrador para aprobación)** · 2026-12-10 · §1, §4 y §6 ajustados en la Fase 1 (2026-12-13)
 
 ## 1. Estilo: Modular Monolith
 
@@ -13,7 +13,7 @@ Un solo despliegue NestJS, dividido en módulos de dominio con límites explíci
 ### Reglas de límites
 
 1. Un módulo solo expone lo que pone en `exports` de su `@Module`: normalmente **un servicio fachada** (`XxxService`) y sus tipos públicos. Repositorios, mappers y clientes HTTP son internos.
-2. **Nadie importa archivos internos de otro módulo** (`../other-module/internal/...`). Se fuerza con `eslint-plugin-boundaries` (o `dependency-cruiser` en CI).
+2. **Nadie importa archivos internos de otro módulo** (`../other-module/internal/...`). Se fuerza con `eslint-plugin-boundaries` (regla `boundaries/dependencies` en `eslint.config.mjs`): de otro módulo solo se importan `*.module.ts`, `*.service.ts`, `*.constants.ts` o `index.ts`, y `common/`, `infrastructure/` y `config/` no importan módulos de dominio.
 3. Las dependencias forman un **grafo acíclico** (ver §3). Si dos módulos se necesitan mutuamente, se resuelve con eventos (`@nestjs/event-emitter`) o extrayendo un contrato a `shared`.
 4. Prisma es compartido (un `PrismaService` global), pero **cada módulo solo escribe en sus tablas**. Leer tablas ajenas se hace vía el servicio del módulo dueño.
 5. Lo transversal (config, logging, errores, validación, rate limiting) vive en `common/` y `infrastructure/`, no es un módulo de dominio.
@@ -117,7 +117,9 @@ ai-shopping-assistant/
 │  │  │  ├─ config/             # @nestjs/config + validación de env con zod
 │  │  │  ├─ common/             # filtros, interceptores, pipes, decorators
 │  │  │  ├─ infrastructure/     # prisma, redis, bullmq, logger, http client
+│  │  │  ├─ setup-app.ts        # helmet, CORS, prefijo /api/v1, pipes y filtro (main y e2e)
 │  │  │  └─ modules/
+│  │  │     ├─ health/          # GET /health (PostgreSQL + Redis), fuera del prefijo /api/v1
 │  │  │     ├─ auth/
 │  │  │     ├─ users/
 │  │  │     ├─ ai-providers/
@@ -221,7 +223,7 @@ Los workers corren en el mismo proceso en dev y como **segundo contenedor** (`ap
 | `offer:{offerId}` | Oferta serializada | 15 min |
 | `store:{code}:token` | Token OAuth de la tienda | expira con el token |
 | `store:{code}:circuit` | Estado del circuit breaker | variable |
-| `ratelimit:*` | Contadores de `@nestjs/throttler` (storage Redis) | ventana |
+| (prefijo de la librería) | Contadores de `@nestjs/throttler` (storage `@nest-lab/throttler-storage-redis`) | ventana |
 | `ai:budget:{userId}:{yyyy-mm-dd}` | Tokens consumidos hoy | 24 h |
 
 Los precios se muestran siempre con su `fetchedAt`; nada se presenta como "precio actual" si tiene más de 1 h sin refrescar (la UI lo indica).
