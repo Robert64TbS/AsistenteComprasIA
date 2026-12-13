@@ -8,7 +8,19 @@ import {
   toDbAvailability,
   toOfferSummary,
 } from './offer-mapper';
+import { ProductMatchingService } from './matching/product-matching.service';
 import { OFFER_UPDATED_EVENT, type OfferUpdatedEvent } from './product-catalog.constants';
+
+/** Oferta guardada con su producto y variante, si el matching los encontró. */
+export interface SavedOffer {
+  id: string;
+  productId: string | null;
+  variantId: string | null;
+}
+
+/** Choque de clave única (dos búsquedas creando el mismo producto a la vez). */
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
 
 /** Clave de una oferta dentro de una búsqueda: tienda + ID externo. */
 export const offerKey = (storeCode: string, externalId: string): string =>
@@ -25,22 +37,31 @@ export class ProductCatalogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: DomainEventsService,
+    private readonly matching: ProductMatchingService,
   ) {}
 
   /**
-   * Inserta o actualiza las ofertas. Devuelve `offerKey → offerId`. Si una oferta falla al
-   * guardarse se registra y se omite: no debe tumbar la búsqueda entera.
+   * Inserta o actualiza las ofertas y les asigna producto (matching). Devuelve
+   * `offerKey → SavedOffer`. Si una oferta falla al guardarse se registra y se omite: no debe
+   * tumbar la búsqueda entera. Un choque de clave única se reintenta una vez.
    */
   async upsertOffers(
     offers: NormalizedOffer[],
     storeIds: ReadonlyMap<string, string>,
-  ): Promise<Map<string, string>> {
-    const ids = new Map<string, string>();
+  ): Promise<Map<string, SavedOffer>> {
+    const saved = new Map<string, SavedOffer>();
     for (const offer of offers) {
       const storeId = storeIds.get(offer.storeCode);
       if (!storeId) continue;
       try {
-        ids.set(offerKey(offer.storeCode, offer.externalId), await this.upsertOne(offer, storeId));
+        let result: SavedOffer;
+        try {
+          result = await this.upsertOne(offer, storeId);
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+          result = await this.upsertOne(offer, storeId);
+        }
+        saved.set(offerKey(offer.storeCode, offer.externalId), result);
       } catch (error) {
         this.logger.error(
           { err: error, storeCode: offer.storeCode, externalId: offer.externalId },
@@ -48,10 +69,10 @@ export class ProductCatalogService {
         );
       }
     }
-    return ids;
+    return saved;
   }
 
-  private async upsertOne(offer: NormalizedOffer, storeId: string): Promise<string> {
+  private async upsertOne(offer: NormalizedOffer, storeId: string): Promise<SavedOffer> {
     const columns = offerColumns(offer);
     const where = { storeId_externalId: { storeId, externalId: offer.externalId } };
     const previous = await this.prisma.productOffer.findUnique({
@@ -91,7 +112,12 @@ export class ProductCatalogService {
           },
         });
       }
-      return row;
+      const match = await this.matching.matchOffer(tx, offer, row.id, storeId);
+      return {
+        id: row.id,
+        productId: match?.productId ?? null,
+        variantId: match?.variantId ?? null,
+      };
     });
 
     if (previous && changed) {
@@ -105,7 +131,18 @@ export class ProductCatalogService {
       };
       this.events.emit(OFFER_UPDATED_EVENT, event);
     }
-    return saved.id;
+    return saved;
+  }
+
+  /**
+   * Recalcula equivalentes y alternativas de estos productos. Pensado para correr después de
+   * responder: los errores se registran y no se propagan.
+   */
+  refreshRelationsInBackground(productIds: readonly string[]): void {
+    if (productIds.length === 0) return;
+    this.matching.refreshRelations(productIds).catch((error: unknown) => {
+      this.logger.error({ err: error }, 'No se pudieron recalcular las relaciones');
+    });
   }
 
   /** Ofertas en el orden pedido; las que no existen se omiten. */

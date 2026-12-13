@@ -272,3 +272,55 @@
 - **Nada contra la API real**: forma exacta de las respuestas en MPE, nombres de dominios y
   atributos, duración del token, límite real de peticiones y la cobertura del catálogo (D1).
   Se verifica con `ML_LIVE_TESTS=true` (INTEGRATIONS.md §2.4).
+
+## Fase 7: Normalización y matching
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `shared`: `normalizeColor` (sinónimos en español e inglés: negra → negro, inox → acero
+  inoxidable…), `normalizeMaterial` (melamine → melamina, madera maciza → madera…) y
+  `convertUnit` (cm/mm/m/pulgadas, kg/g/lb, L/ml).
+- `ProductMatchingService` (módulo `product-catalog`): al guardar cada oferta busca su producto en
+  este orden: **GTIN** → **ID de catálogo de la misma tienda** (`externalProductId`, p. ej. el
+  producto de catálogo de ML) → **marca + modelo normalizados** (`brandKey`/`modelKey`). Si no hay
+  ninguno de los tres, la oferta queda **sin producto** (no se adivina por el título).
+- Variantes: dentro del producto, la variante se encuentra por GTIN o, si no hay, por color
+  normalizado. Dos colores = mismo `Product`, distinta `ProductVariant`.
+- Relaciones entre productos **distintos** (`ProductRelation`) por reglas de atributos por
+  categoría (`relation-rules.ts`): `EQUIVALENT` si coinciden todos los atributos clave
+  comparables (mínimo 2), `ALTERNATIVE` si coincide la mitad o más. Se calculan en segundo plano
+  después de cada búsqueda. Nuevo valor `ATTRIBUTE_RULES` en `MatchMethod` (migración
+  `20261213233000_match_method_attribute_rules`).
+- Deduplicación en resultados: por tienda queda una oferta por variante (o por producto de
+  catálogo de ML), la mejor según el ranking; así no salen 5 vendedores del mismo celular negro.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Orden GTIN → ID de catálogo de la tienda → marca+modelo | Del dato más fiable al menos fiable | Usar el que aparezca primero |
+| **Nunca** unir por título ni por similitud de texto | Dos roperos "3 puertas 120 cm" de modelos distintos no son el mismo; un falso "idéntico" engaña al comparar precios | Fuzzy matching por título |
+| Oferta sin GTIN, marca+modelo ni ID de catálogo queda sin producto | Mejor no unir que unir mal; igual sale en búsquedas | Crear un producto por oferta (llenaría la tabla de productos de una sola oferta) |
+| Colores como variantes del mismo producto | Es lo que pide la aceptación ("no se fusiona") sin perder que es el mismo modelo, útil para "también en azul" | Productos separados por color (se pierde la relación) |
+| Si GTIN y marca+modelo apuntan a productos distintos, gana el GTIN y queda un aviso en el log | El GTIN es un código del fabricante; marca/modelo los escribe la tienda | Rechazar la oferta |
+| Relaciones solo por reglas, con método propio `ATTRIBUTE_RULES` (migración nueva) | El roadmap pide solo reglas en esta fase; un método propio permite recalcularlas sin tocar las `MANUAL` | Reusar `AI_SUGGESTED` (mentiría sobre el origen) |
+| Relaciones en segundo plano tras la búsqueda | No suman tiempo a la respuesta | Calcularlas dentro de la búsqueda |
+| Candidatos: misma categoría, con ofertas de los últimos 30 días, máx. 200 | Acota el costo; los productos viejos no aportan | Comparar contra todo el catálogo |
+| Si dos guardados simultáneos chocan (P2002), se reintenta una vez | Dos búsquedas a la vez pueden crear el mismo producto | Bloqueo explícito |
+
+### Verificado
+
+- e2e (`test/matching.e2e-spec.ts`, 9 casos): mismo GTIN en dos tiendas → mismo producto y
+  variante (incluido GTIN con cero a la izquierda); GTIN manda sobre el modelo; dos colores →
+  mismo producto, variantes distintas, y "Negra" en otra tienda cae en la variante "Negro";
+  mismo título y distinto modelo → productos distintos; sin datos → sin producto; mismo
+  producto de catálogo de ML → unido aunque falte la marca; categoría heredada; refrigeradoras
+  parecidas → `EQUIVALENT`, distinta → sin relación.
+- Unit: reglas de relación y deduplicación por tienda y variante.
+
+### No verificado
+
+- Que los GTIN y modelos de ML vengan bien llenados en ofertas reales (depende de la prueba en
+  vivo). Las tolerancias de las reglas (10 % en capacidad y ancho, etc.) son una primera versión.

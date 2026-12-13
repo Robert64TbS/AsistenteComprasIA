@@ -126,3 +126,100 @@ export function searchTokens(text: string): string[] {
     .filter((word) => word.length >= 2 && !STOPWORDS.has(word));
   return [...new Set(words)];
 }
+
+/** Sinónimos de color → nombre canónico. Lo que no está aquí queda plegado tal cual. */
+const COLOR_SYNONYMS: Record<string, string> = {
+  black: 'negro',
+  negra: 'negro',
+  white: 'blanco',
+  blanca: 'blanco',
+  silver: 'plateado',
+  plata: 'plateado',
+  plateada: 'plateado',
+  gray: 'gris',
+  grey: 'gris',
+  grafito: 'gris oscuro',
+  'gris grafito': 'gris oscuro',
+  blue: 'azul',
+  red: 'rojo',
+  roja: 'rojo',
+  green: 'verde',
+  gold: 'dorado',
+  dorada: 'dorado',
+  pink: 'rosado',
+  rosa: 'rosado',
+  rosada: 'rosado',
+  inox: 'acero inoxidable',
+  inoxidable: 'acero inoxidable',
+  'stainless steel': 'acero inoxidable',
+  walnut: 'nogal',
+  oak: 'roble',
+  wengue: 'wengue',
+  wenge: 'wengue',
+};
+
+/** `"Negra"` → `"negro"`, `"Inox"` → `"acero inoxidable"`. Sirve para separar variantes por color. */
+export function normalizeColor(color: string | null | undefined): string | null {
+  if (!color) return null;
+  const words = toWords(color);
+  if (!words || PLACEHOLDERS.has(words)) return null;
+  return COLOR_SYNONYMS[words] ?? words;
+}
+
+const MATERIAL_SYNONYMS: Record<string, string> = {
+  melamine: 'melamina',
+  melaminico: 'melamina',
+  'aglomerado melaminico': 'melamina',
+  'tablero melaminico': 'melamina',
+  'mdf melaminico': 'melamina',
+  'fibra de densidad media': 'mdf',
+  wood: 'madera',
+  'madera maciza': 'madera',
+  'madera solida': 'madera',
+  pino: 'madera',
+  metal: 'metal',
+  metalico: 'metal',
+  acero: 'metal',
+  steel: 'metal',
+  glass: 'vidrio',
+  plastic: 'plastico',
+  polipropileno: 'plastico',
+};
+
+/** `"Tablero melamínico"` → `"melamina"`. */
+export function normalizeMaterial(material: string | null | undefined): string | null {
+  if (!material) return null;
+  const words = toWords(material);
+  if (!words || PLACEHOLDERS.has(words)) return null;
+  return MATERIAL_SYNONYMS[words] ?? words;
+}
+
+/** Factores hacia la unidad base de cada magnitud (cm, kg, L, GB, pulgadas). */
+const UNIT_TABLE: Record<string, { base: string; factor: number }> = {
+  mm: { base: 'cm', factor: 0.1 },
+  cm: { base: 'cm', factor: 1 },
+  m: { base: 'cm', factor: 100 },
+  g: { base: 'kg', factor: 0.001 },
+  kg: { base: 'kg', factor: 1 },
+  lb: { base: 'kg', factor: 0.453592 },
+  ml: { base: 'l', factor: 0.001 },
+  l: { base: 'l', factor: 1 },
+  mb: { base: 'gb', factor: 1 / 1024 },
+  gb: { base: 'gb', factor: 1 },
+  tb: { base: 'gb', factor: 1024 },
+  pulgadas: { base: 'pulgadas', factor: 1 },
+  pulgada: { base: 'pulgadas', factor: 1 },
+  in: { base: 'pulgadas', factor: 1 },
+  '"': { base: 'pulgadas', factor: 1 },
+};
+
+/**
+ * Convierte entre unidades de la misma magnitud (`convertUnit(1.2, 'm', 'cm')` → 120).
+ * Devuelve null si alguna unidad no se conoce o son de magnitudes distintas.
+ */
+export function convertUnit(value: number, from: string, to: string): number | null {
+  const source = UNIT_TABLE[from.trim().toLowerCase()];
+  const target = UNIT_TABLE[to.trim().toLowerCase()];
+  if (!source || !target || source.base !== target.base) return null;
+  return Math.round(((value * source.factor) / target.factor) * 1000) / 1000;
+}

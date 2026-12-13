@@ -2,7 +2,7 @@ import { ProductSearchQuerySchema, type NormalizedOffer } from '@asistente-compr
 import { DEMO_ITEMS, demoItemToOffer } from '../../integrations';
 import { attributeMatches, filterOffers } from '../internal/offer-filter';
 import { criteriaHash } from '../internal/query-hash';
-import { dedupeOffers, rankOffers } from '../internal/ranking';
+import { collapseSameVariant, dedupeOffers, rankOffers } from '../internal/ranking';
 
 const now = new Date('2026-12-13T12:00:00Z');
 const all = DEMO_ITEMS.map((item) => demoItemToOffer(item, now));
@@ -140,5 +140,35 @@ describe('dedupeOffers y criteriaHash', () => {
     expect(criteriaHash(a)).not.toBe(
       criteriaHash({ ...b, budget: { max: 3000, currency: 'PEN' } }),
     );
+  });
+});
+
+describe('collapseSameVariant', () => {
+  const offer = (storeCode: string, externalId: string, externalProductId: string | null) => ({
+    ...byId(all[0]?.externalId ?? ''),
+    storeCode,
+    externalId,
+    externalProductId,
+  });
+
+  it('deja una oferta por tienda y variante, pero no junta colores ni tiendas', () => {
+    const items = [
+      { offer: offer('mercadolibre_pe', '1', 'MPE1'), variantId: 'negro' },
+      { offer: offer('mercadolibre_pe', '2', 'MPE1'), variantId: 'negro' },
+      { offer: offer('mercadolibre_pe', '3', 'MPE1'), variantId: 'azul' },
+      { offer: offer('demo_pe', '4', null), variantId: 'negro' },
+      { offer: offer('mercadolibre_pe', '5', 'MPE9'), variantId: null },
+      { offer: offer('mercadolibre_pe', '6', 'MPE9'), variantId: null },
+      { offer: offer('demo_pe', '7', null), variantId: null },
+      { offer: offer('demo_pe', '8', null), variantId: null },
+    ];
+    expect(collapseSameVariant(items).map((item) => item.offer.externalId)).toEqual([
+      '1',
+      '3',
+      '4',
+      '5',
+      '7',
+      '8',
+    ]);
   });
 });

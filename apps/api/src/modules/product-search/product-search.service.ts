@@ -17,7 +17,12 @@ import { ProductCatalogService, offerKey } from '../product-catalog';
 import { CircuitBreaker } from './internal/circuit-breaker';
 import { filterOffers } from './internal/offer-filter';
 import { criteriaHash } from './internal/query-hash';
-import { dedupeOffers, rankOffers, type RankedOffer } from './internal/ranking';
+import {
+  collapseSameVariant,
+  dedupeOffers,
+  rankOffers,
+  type RankedOffer,
+} from './internal/ranking';
 import { withRetry } from './internal/retry';
 import { SearchCache, type CachedSearch } from './internal/search-cache';
 
@@ -123,10 +128,15 @@ export class ProductSearchService {
       ranked.map(({ offer }) => offer),
       storeIds,
     );
-    const persisted = ranked.flatMap((item) => {
-      const id = ids.get(offerKey(item.offer.storeCode, item.offer.externalId));
-      return id ? [{ ...item, id }] : [];
-    });
+    const persisted = collapseSameVariant(
+      ranked.flatMap((item) => {
+        const saved = ids.get(offerKey(item.offer.storeCode, item.offer.externalId));
+        return saved ? [{ ...item, ...saved }] : [];
+      }),
+    );
+    this.catalog.refreshRelationsInBackground([
+      ...new Set(persisted.flatMap((item) => (item.productId ? [item.productId] : []))),
+    ]);
     const storeStatuses = [...outcomes.map((outcome) => outcome.status), ...plan.skipped];
     this.logger.log(
       {

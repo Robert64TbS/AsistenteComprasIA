@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeBrandKey, normalizeGtin, normalizeModelKey, searchTokens } from './normalization';
+import {
+  convertUnit,
+  normalizeBrandKey,
+  normalizeColor,
+  normalizeGtin,
+  normalizeMaterial,
+  normalizeModelKey,
+  searchTokens,
+} from './normalization';
 
 describe('normalizeBrandKey', () => {
   it.each([
@@ -64,5 +72,31 @@ describe('searchTokens', () => {
       'melamina',
       'blanco',
     ]);
+  });
+});
+
+describe('normalizeColor, normalizeMaterial y convertUnit', () => {
+  it('unifica sinónimos de color', () => {
+    expect(normalizeColor('Negra')).toBe('negro');
+    expect(normalizeColor('BLACK')).toBe('negro');
+    expect(normalizeColor('Inox')).toBe('acero inoxidable');
+    expect(normalizeColor('Azul Marino')).toBe('azul marino');
+    expect(normalizeColor('N/A')).toBeNull();
+    expect(normalizeColor(null)).toBeNull();
+  });
+
+  it('unifica materiales', () => {
+    expect(normalizeMaterial('Tablero melamínico')).toBe('melamina');
+    expect(normalizeMaterial('Madera maciza')).toBe('madera');
+    expect(normalizeMaterial('MDF')).toBe('mdf');
+  });
+
+  it('convierte unidades de la misma magnitud', () => {
+    expect(convertUnit(1.2, 'm', 'cm')).toBe(120);
+    expect(convertUnit(595, 'mm', 'cm')).toBe(59.5);
+    expect(convertUnit(1, 'TB', 'GB')).toBe(1024);
+    expect(convertUnit(500, 'g', 'kg')).toBe(0.5);
+    expect(convertUnit(1, 'kg', 'cm')).toBeNull();
+    expect(convertUnit(1, 'pies', 'cm')).toBeNull();
   });
 });

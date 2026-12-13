@@ -100,3 +100,24 @@ export function dedupeOffers(offers: NormalizedOffer[]): NormalizedOffer[] {
     return true;
   });
 }
+
+/**
+ * Deja una sola oferta por tienda y variante (la mejor ubicada). Evita que cinco vendedores de
+ * ML del mismo producto de catálogo llenen la página; dos colores son variantes distintas y se
+ * mantienen. Sin variante, se agrupa por producto de catálogo de la tienda; si tampoco hay, no
+ * se agrupa.
+ */
+export function collapseSameVariant<T extends { offer: NormalizedOffer; variantId: string | null }>(
+  items: T[],
+): T[] {
+  const seen = new Set<string>();
+  return items.filter(({ offer, variantId }) => {
+    const group =
+      variantId ?? (offer.externalProductId ? `catalog:${offer.externalProductId}` : null);
+    if (group === null) return true;
+    const key = `${offer.storeCode}|${group}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

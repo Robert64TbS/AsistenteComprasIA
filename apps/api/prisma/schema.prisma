@@ -287,6 +287,7 @@ enum MatchMethod {
   STORE_CATALOG_ID
   MANUAL
   AI_SUGGESTED // requiere revisión; nunca se muestra como "idéntico"
+  ATTRIBUTE_RULES // reglas sobre atributos clave de la categoría (Fase 7); solo para relaciones
 }
 
 model ProductRelation {

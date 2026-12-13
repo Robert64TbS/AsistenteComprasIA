@@ -30,7 +30,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 4 | Conversaciones | 🟨 implementada, faltan los evals con proveedores reales |
 | 5 | Motor de búsqueda | 🟨 implementada, pendiente de aprobación |
 | 6 | Integración Mercado Libre | 🟨 implementada con fixtures sintéticos; falta la prueba en vivo (D1) |
-| 7 | Normalización y matching | ⬜ |
+| 7 | Normalización y matching | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 8 | Comparador | ⬜ |
 | 9 | Frontend | ⬜ |
 | 10 | Integraciones adicionales | ⬜ |
@@ -100,6 +100,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 ### Fase 7: Normalización y matching
 **Entregables**: normalización de unidades (cm, kg), colores y materiales; matching *idéntico* por GTIN, ID de catálogo de tienda y marca+modelo normalizados (`brandKey`/`modelKey`); `ProductRelation` para equivalentes/alternativos (solo reglas en esta fase); deduplicación en resultados.
 **Aceptación**: suite de casos (mismo producto en dos variantes de color **no** se fusiona; mismo nombre distinto modelo **no** se fusiona; mismo GTIN sí).
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`. La suite `test/matching.e2e-spec.ts` cubre los tres casos de aceptación. Dos colores comparten `Product` pero tienen `ProductVariant` distinta, así que nunca se mezclan como la misma oferta. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-7-normalización-y-matching).
 
 ### Fase 8: Comparador
 **Entregables**: `PriceComparisonService` (diferencias de atributos, precio total con envío cuando se conoce, ranking según preferencias con explicación por regla), tool `compare_offers`, endpoints.
