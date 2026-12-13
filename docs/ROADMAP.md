@@ -26,8 +26,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 0 | Análisis y planificación | 🟨 D2–D6 aprobadas; D1 espera el sondeo de ML |
 | 1 | Infraestructura | 🟨 implementada, pendiente de aprobación |
 | 2 | Base de datos | 🟨 implementada, pendiente de aprobación |
-| 3 | Sistema de IA | ⬜ |
-| 4 | Conversaciones | ⬜ |
+| 3 | Sistema de IA | 🟨 implementada, falta la prueba con claves reales |
+| 4 | Conversaciones | 🟨 implementada, faltan los evals con proveedores reales |
 | 5 | Motor de búsqueda | ⬜ |
 | 6 | Integración Mercado Libre | ⬜ |
 | 7 | Normalización y matching | ⬜ |
@@ -75,9 +75,13 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 **Entregables**: `AIProvider`, `OpenAIProvider`, `AnthropicProvider`, `AIProviderFactory`, `AiUsageService`, presupuestos en Redis, `FakeAIProvider`.
 **Aceptación**: cambiar `AI_PROVIDER` sin tocar código cambia el proveedor; ambos adaptadores pasan la misma suite de contrato (chat, tool call, salida estructurada, error mapping) con fixtures; prueba manual real con cada proveedor documentada.
 
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-3-4-ia-conversaciones`; la suite de contrato pasa con fixtures. Falta la prueba con claves reales. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-3-sistema-de-ia).
+
 ### Fase 4: Conversaciones
 **Entregables**: módulos Conversations y AI Assistant: perfiles de categoría (mínimo 5: armarios, escritorios, laptops, refrigeradoras, genérico), `AIOrchestratorService`, tools `update_criteria` y `search_products` (contra un `ProductSearchService` stub), `GroundingGuard`, endpoint SSE.
 **Aceptación**: el ejemplo "armario" pregunta ≤ 2 cosas por turno y termina en un `ProductSearchQuery` válido; cambiar preferencia a mitad actualiza criterios; tests del guard con precios/URLs inventados; evals guionados pasan con ambos proveedores; el chat sin sesión responde 401 (D3).
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-3-4-ia-conversaciones`. Todo verificado con e2e salvo los evals con proveedores reales (`pnpm --filter api eval`, necesita claves). El guard ya no borra el presupuesto del usuario. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-4-conversaciones).
 
 ### Fase 5: Motor de búsqueda
 **Entregables**: `StoreProvider`, `StoreProviderRegistry`, `ProductSearchService` (fan-out, timeouts, reintentos, circuit breaker, caché, ranking, paginación), `NormalizedOffer` en `shared`, `DemoStoreProvider` con fixtures marcados (D2), `ProductCatalogService.upsertOffers`, `ZodValidationPipe` para los endpoints que reciben `ProductSearchQuery` (A9).

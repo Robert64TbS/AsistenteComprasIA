@@ -13,7 +13,8 @@
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "eval": "jest --config evals/jest-evals.json --runInBand"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

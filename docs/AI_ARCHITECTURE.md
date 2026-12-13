@@ -201,7 +201,8 @@ Límite: **máximo 3 rondas de tool calls por turno**; si se supera, se corta y 
 2. La respuesta es estructurada: los productos se mencionan por `highlightedOfferIds`, no en texto libre.
 3. **`GroundingGuard`** (código, no prompt):
    - Descarta `offerId` que no aparezcan en los tool results de ese turno o de la conversación.
-   - Escanea `message` buscando importes (`S/ 1,234`, `\d+ soles`) y URLs. Si un importe no coincide con el precio de alguna oferta devuelta (tolerancia 0) o hay una URL que no es de una oferta conocida, se elimina esa frase y se registra un warning.
+   - Escanea `message`, preguntas y notas buscando importes (`S/ 1,234`, `1.299,90 soles`, `US$ 300`) y URLs. Un importe es válido si coincide (tolerancia 0) con: precio, precio original o envío de una oferta conocida; precio + envío; ahorro (original − precio); diferencia entre dos precios conocidos; o un importe que escribió el propio usuario o está en el presupuesto vigente. Si un importe no es válido o hay una URL que no es de una oferta conocida, se elimina esa frase (no el mensaje entero) y se registra un warning. Si no queda texto, se usa un mensaje seguro.
+   - *Corregido en la Fase 4*: la versión anterior solo aceptaba precios de ofertas y borraba frases válidas como "con tu presupuesto de S/ 800".
 4. El frontend pinta tarjetas con `GET /offers?ids=...`, nunca con el texto del modelo.
 5. Si no hubo resultados, la IA debe decirlo y proponer relajar criterios; el guard verifica que no se citen productos.
 
