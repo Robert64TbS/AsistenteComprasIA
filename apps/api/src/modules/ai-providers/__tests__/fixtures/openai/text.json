@@ -1,0 +1,19 @@
+{
+  "id": "chatcmpl-text",
+  "object": "chat.completion",
+  "created": 1765670000,
+  "model": "gpt-test-model",
+  "choices": [
+    {
+      "index": 0,
+      "message": { "role": "assistant", "content": "Hola, ¿qué estás buscando?", "refusal": null },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 120,
+    "completion_tokens": 15,
+    "total_tokens": 135,
+    "prompt_tokens_details": { "cached_tokens": 80 }
+  }
+}
