@@ -29,7 +29,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 3 | Sistema de IA | 🟨 implementada, falta la prueba con claves reales |
 | 4 | Conversaciones | 🟨 implementada, faltan los evals con proveedores reales |
 | 5 | Motor de búsqueda | 🟨 implementada, pendiente de aprobación |
-| 6 | Integración Mercado Libre | ⬜ |
+| 6 | Integración Mercado Libre | 🟨 implementada con fixtures sintéticos; falta la prueba en vivo (D1) |
 | 7 | Normalización y matching | ⬜ |
 | 8 | Comparador | ⬜ |
 | 9 | Frontend | ⬜ |
@@ -94,6 +94,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 ### Fase 6: Integración Mercado Libre
 **Entregables**: script de sondeo y su resultado en INTEGRATIONS.md, `MercadoLibreProvider` (catálogo `/products/search` + `/products/{id}/items`, `/items?ids=` para detalle, búsqueda pública tras flag), gestión de token, rate limiter, mapper a `NormalizedOffer` y `ProductAttribute`, mapeo de categorías ML → internas.
 **Aceptación**: tests del mapper con respuestas reales grabadas; test de integración opcional (`ML_LIVE_TESTS=true`) contra la API real; cobertura medida para 10 búsquedas del dominio y documentada. **Si la cobertura es insuficiente, se revisa D1 antes de seguir.**
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`. Los tests usan respuestas **sintéticas** (no hay credenciales en el entorno donde se hizo), no grabadas. La prueba en vivo y la medición de cobertura están escritas y esperan credenciales (INTEGRATIONS.md §2.4). Se siguió con las fases 7 en adelante sin cerrar D1, por pedido de Roberth. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-6-integración-mercado-libre).
 
 ### Fase 7: Normalización y matching
 **Entregables**: normalización de unidades (cm, kg), colores y materiales; matching *idéntico* por GTIN, ID de catálogo de tienda y marca+modelo normalizados (`brandKey`/`modelKey`); `ProductRelation` para equivalentes/alternativos (solo reglas en esta fase); deduplicación en resultados.

@@ -1,0 +1,59 @@
+{
+  "keywords": "refrigeradora",
+  "paging": { "total": 214, "offset": 0, "limit": 6 },
+  "results": [
+    {
+      "id": "MPE20001",
+      "status": "active",
+      "domain_id": "MPE-REFRIGERATORS",
+      "name": "Refrigeradora Samsung No Frost 382 L RT38CG6420S9 Inox",
+      "permalink": "https://www.mercadolibre.com.pe/refrigeradora-samsung/p/MPE20001",
+      "attributes": [
+        { "id": "BRAND", "name": "Marca", "value_id": "206", "value_name": "Samsung" },
+        { "id": "MODEL", "name": "Modelo", "value_id": null, "value_name": "RT38CG6420S9" },
+        {
+          "id": "GTIN",
+          "name": "Código universal de producto",
+          "value_id": null,
+          "value_name": "8806095071233"
+        },
+        {
+          "id": "TOTAL_CAPACITY",
+          "name": "Capacidad total",
+          "value_id": null,
+          "value_name": "382 L",
+          "value_struct": { "number": 382, "unit": "L" }
+        },
+        { "id": "IS_NO_FROST", "name": "Es no frost", "value_id": "242085", "value_name": "Sí" },
+        { "id": "COLOR", "name": "Color", "value_id": "52049", "value_name": "Inox" },
+        {
+          "id": "WIDTH",
+          "name": "Ancho",
+          "value_id": null,
+          "value_name": "595 mm",
+          "value_struct": { "number": 595, "unit": "mm" }
+        }
+      ],
+      "pictures": [{ "id": "123-MLA", "url": "https://http2.mlstatic.com/D_NQ_NP_123-O.webp" }]
+    },
+    {
+      "id": "MPE20002",
+      "status": "active",
+      "domain_id": "MPE-REFRIGERATORS",
+      "name": "Refrigeradora LG Top Freezer 312 L GT31BPP",
+      "attributes": [
+        { "id": "BRAND", "name": "Marca", "value_name": "LG" },
+        { "id": "MODEL", "name": "Modelo", "value_name": "GT31BPP" }
+      ],
+      "pictures": []
+    },
+    {
+      "id": "MPE20003",
+      "status": "inactive",
+      "domain_id": "MPE-REFRIGERATORS",
+      "name": "Refrigeradora descontinuada",
+      "attributes": []
+    },
+    { "nombre": "resultado con otra forma: se ignora" }
+  ]
+}

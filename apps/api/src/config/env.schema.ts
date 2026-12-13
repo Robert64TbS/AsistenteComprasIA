@@ -120,6 +120,23 @@ const baseEnvSchema = z.object({
   /** Fallos seguidos que abren el circuit breaker de una tienda. */
   CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(3),
   CIRCUIT_OPEN_SECONDS: z.coerce.number().int().min(10).max(86_400).default(300),
+
+  // ─── Mercado Libre (Fase 6) ───
+  /** Credenciales de la app de ML Developers. Sin ellas la tienda sale como "no configurada". */
+  ML_CLIENT_ID: optionalString,
+  ML_CLIENT_SECRET: optionalString,
+  ML_SITE_ID: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .default('MPE'),
+  ML_API_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.mercadolibre.com'),
+  /** Límite propio de peticiones por segundo a ML (el real no está publicado). */
+  ML_MAX_RPS: z.coerce.number().int().min(1).max(50).default(5),
+  /** `/sites/{id}/search` devuelve 403 a apps comunes (INTEGRATIONS.md §2.1). */
+  ML_PUBLIC_SEARCH_ENABLED: booleanFlag.default(false),
+  /** Productos de catálogo que se consultan por búsqueda (cada uno es una petición más). */
+  ML_CATALOG_PRODUCTS_PER_SEARCH: z.coerce.number().int().min(1).max(20).default(6),
+  ML_ITEMS_PER_PRODUCT: z.coerce.number().int().min(1).max(20).default(5),
 });
 
 export const envSchema = baseEnvSchema.superRefine((env, ctx) => {

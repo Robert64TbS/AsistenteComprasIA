@@ -221,3 +221,54 @@
 ### No verificado
 
 - Rendimiento con tiendas reales y muchos usuarios a la vez (se mide en la Fase 12).
+
+## Fase 6: Integración Mercado Libre
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `MercadoLibreClient`: token de aplicación en Redis con lock, límite de peticiones por segundo
+  compartido, errores convertidos a `ProviderError` (429/5xx reintentables, `Retry-After`),
+  respuestas validadas con zod.
+- `MercadoLibreStoreProvider`: búsqueda por catálogo (por defecto) y pública (con flag),
+  detalle y disponibilidad con `/items?ids=` en lotes de 20, `healthCheck`.
+- Mapper a `NormalizedOffer`: identidad (marca, modelo, GTIN), atributos con unidades
+  normalizadas, disponibilidad según stock, enlaces solo a `mercadolibre.com.pe`, dominios de ML
+  a categorías internas.
+- Fixtures **sintéticos** en `src/modules/integrations/__tests__/fixtures/mercadolibre/` con un
+  README que lo dice, prueba en vivo (`ML_LIVE_TESTS=true`) y medición de cobertura de 10
+  búsquedas en `mercadolibre.live.spec.ts`.
+- Variables `ML_*` en `env.schema.ts` y `.env.example`; INTEGRATIONS.md §2.4.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| **D1 sigue abierta**: se implementó el conector igual y se continuó con las fases siguientes | Pediste avanzar con todas las fases; el conector y el motor no cambian según el resultado, solo cuánto rinde ML | Detener el roadmap hasta tener el sondeo |
+| Fixtures sintéticos, marcados como tales | No hay credenciales ni red hacia ML en este entorno; mejor decirlo que hacerlos pasar por grabados | Inventar "respuestas grabadas" |
+| Catálogo por defecto; búsqueda pública solo con flag | `/sites/MPE/search` da 403 a apps comunes (reportado) | Intentar siempre la pública primero (una petición perdida por búsqueda) |
+| Un 403 de la búsqueda pública la pausa 6 h **en el proceso** y la búsqueda sigue por catálogo | No se pierde la búsqueda del usuario; con pocas instancias el costo es un 403 cada 6 h por instancia | Abrir el circuito de toda la tienda (dejaría a ML fuera aunque el catálogo funcione) |
+| 6 productos × 5 ofertas por búsqueda, 3 en paralelo | Unas 9 peticiones a 5 por segundo caben en el tiempo máximo de 6 s por tienda | Traer 20 productos (no entra en el tiempo) |
+| Si falla `/items`, las ofertas salen con datos del catálogo | El precio y la condición ya vienen en `/products/{id}/items`; falta solo el stock y el enlace exacto | Descartar las ofertas |
+| Producto con 404 en `/products/{id}/items` no cuenta como fallo | Es un producto sin ofertas activas | Tratarlo como error |
+| Atributos del catálogo mandan sobre los del ítem | Los normaliza ML; los del vendedor son más sucios | Los del ítem primero |
+| Atributos conocidos con claves propias y unidades convertidas; el resto con el ID de ML | Los filtros (`width_cm`, `ram_gb`…) funcionan igual en todas las tiendas | Guardar todo tal cual (no se podría filtrar) |
+| Sin filtro de condición en la llamada a ML; filtra el motor | Los IDs de valor de `ITEM_CONDITION` para MPE no están verificados | Mandar los IDs de otros sitios |
+| Enlaces solo a `mercadolibre.com.pe`; si no, el enlace estándar del ítem | Evita mandar al usuario a un sitio que no es ML | Confiar en el `permalink` siempre |
+| Límite de peticiones con ventana de 1 s en Redis | Compartido entre instancias y simple | Token bucket en memoria (cada instancia con su propio límite) |
+| Token de aplicación en Redis sin cifrar, con TTL | Es un token de app de corta vida, sin datos de usuarios; Redis no se expone | Cifrarlo (más piezas sin beneficio claro) |
+
+### Verificado
+
+- Unit con fixtures sintéticos: mapper (atributos, unidades, GTIN, enlaces, categorías,
+  disponibilidad), flujo de catálogo completo, token reutilizado y renovado ante 401, 429 con
+  `Retry-After`, respuesta con forma inesperada, fallo parcial y total, caída de `/items`,
+  búsqueda pública con rango de precios y con 403, lotes de `/items`, tienda sin credenciales.
+- e2e: sin credenciales Mercado Libre sale "no configurada" y la búsqueda sigue con las demás.
+
+### No verificado
+
+- **Nada contra la API real**: forma exacta de las respuestas en MPE, nombres de dominios y
+  atributos, duración del token, límite real de peticiones y la cobertura del catálogo (D1).
+  Se verifica con `ML_LIVE_TESTS=true` (INTEGRATIONS.md §2.4).

@@ -81,6 +81,40 @@ interface ProviderSearchResult {
 4. **Token de app** (`client_credentials`) guardado en Redis con expiración; un solo proceso lo renueva (lock en Redis) para no pisarse.
 5. **Sin scraping de mercadolibre.com.pe** como plan B. Va contra el principio del brief y contra los términos del sitio.
 
+### 2.4 Implementación (Fase 6, 2026-12-13)
+
+Código en `apps/api/src/modules/integrations/connectors/mercadolibre/`. Sigue la estrategia de
+§2.2 tal cual, con estos detalles:
+
+- **Sin credenciales** (`ML_CLIENT_ID`, `ML_CLIENT_SECRET`) el conector no hace ninguna petición
+  y la tienda sale en `storeStatuses` como "no configurada".
+- **Catálogo**: hasta `ML_CATALOG_PRODUCTS_PER_SEARCH` productos (6) y `ML_ITEMS_PER_PRODUCT`
+  ofertas por producto (5), 3 productos en paralelo, y un `/items?ids=` por cada 20 ítems. Un
+  producto sin ofertas (404) o que falla no tumba la búsqueda; si fallan todos, sí. Si falla
+  `/items`, las ofertas salen con los datos del catálogo y el enlace estándar del ítem.
+- **Búsqueda pública** solo con `ML_PUBLIC_SEARCH_ENABLED=true`. Un 403 la pausa 6 h en ese
+  proceso y la misma búsqueda sigue por catálogo.
+- **Token** de aplicación en Redis (`ml:app-token`) hasta un minuto antes de vencer; lo pide un
+  solo proceso (lock `ml:app-token:lock`); un 401 lo renueva y reintenta una vez.
+- **Límite** de `ML_MAX_RPS` peticiones por segundo compartido entre instancias (ventana de un
+  segundo en Redis). Los 429 y 5xx los reintenta el motor respetando `Retry-After`.
+- **Mapper**: marca, modelo (o MPN) y GTIN a columnas propias; atributos conocidos a las claves
+  de los filtros (`width_cm`, `ram_gb`, `screen_in`, `capacity_l`, `no_frost`…) con conversión
+  de unidades (mm, m, TB, pulgadas); el resto con su ID en minúsculas. Solo enlaces a
+  `mercadolibre.com.pe`. Dominios de ML → categorías internas en `ML_DOMAIN_TO_CATEGORY`.
+- **No verificado** (falta correr la prueba en vivo con credenciales): la forma exacta de las
+  respuestas para MPE, los nombres de dominio (`MPE-WARDROBES`…) y de atributos, y la cobertura
+  real del catálogo. Los fixtures de las pruebas son **sintéticos** (ver su README).
+
+Para medir la cobertura (tarea 3 de §6) basta con:
+
+```bash
+ML_LIVE_TESTS=true ML_CLIENT_ID=... ML_CLIENT_SECRET=... pnpm --filter api test -- mercadolibre.live
+```
+
+Imprime una tabla por búsqueda (productos en catálogo, ofertas en soles, con categoría). Con
+eso se cierra D1.
+
 ### 2.3 Fuentes
 
 - Queja pública sobre 403 en `/sites/MLB/search` con token válido, y respuesta de Mercado Livre derivando a canales técnicos (jun 2026): [Reclame AQUI](https://www.reclameaqui.com.br/mercado-livre/erro-403-forbidden-no-endpoint-de-busca-publica-de-anuncios-da-api-do-mercado-livre_kl_Q1h2_x_sPnREJ/)
