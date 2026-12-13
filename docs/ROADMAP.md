@@ -55,7 +55,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 
 **Estado (2026-12-13)**: implementada en la rama `feat/fase-1-infraestructura`, pendiente de la aprobación de Roberth. Arrancar la Fase 1 aplica de hecho D4 (monorepo pnpm) y D5 (shadcn/ui); D1, D2, D3 y D6 siguen abiertas y no bloquean esta fase.
 - Criterios verificados en local: `docker compose up` (postgres, redis, install, shared, api, web), `/health` 200 con ambos arriba y 503 si cae Redis, error forzado → JSON uniforme (test e2e), env faltante → la API termina con código 1 y lista las variables, hot reload de API y web.
-- Pendiente: primera corrida de CI en GitHub Actions (se verá en el PR).
+- CI en verde en GitHub Actions (PR #4).
 - Decisiones de implementación: NestJS 11, TypeScript 5.9, ESLint 10 con `eslint-plugin-boundaries` (no `dependency-cruiser`), storage de throttler `@nest-lab/throttler-storage-redis`. `/health` usa un `Pool` de `pg` mínimo (`infrastructure/database`) porque Prisma llega en la Fase 2; ahí se reemplaza por `PrismaService`.
 
 ### Fase 2: Base de datos
