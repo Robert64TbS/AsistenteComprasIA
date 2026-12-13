@@ -15,6 +15,7 @@ import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConversationsModule } from './modules/conversations/conversations.module';
 import { HealthModule } from './modules/health/health.module';
+import { PriceComparisonModule } from './modules/price-comparison/price-comparison.module';
 import { ProductCatalogModule } from './modules/product-catalog/product-catalog.module';
 import { ProductSearchModule } from './modules/product-search/product-search.module';
 import { UsersModule } from './modules/users/users.module';
@@ -50,6 +51,7 @@ import { UsersModule } from './modules/users/users.module';
     AuthModule,
     ProductCatalogModule,
     ProductSearchModule,
+    PriceComparisonModule,
     ConversationsModule,
     AiAssistantModule,
   ],

@@ -2,6 +2,7 @@ import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { AI_PROVIDER } from '../ai-providers/ai-providers.constants';
 import { AiProvidersModule } from '../ai-providers/ai-providers.module';
 import { ConversationsModule } from '../conversations/conversations.module';
+import { PriceComparisonModule } from '../price-comparison/price-comparison.module';
 import { ProductSearchModule } from '../product-search/product-search.module';
 import { FakeAIProvider, type AIProvider } from '../ai-providers';
 import { AIOrchestratorService } from './ai-orchestrator.service';
@@ -11,7 +12,7 @@ import { createDemoAssistant } from './internal/demo-assistant';
 import { TurnLock } from './internal/turn-lock';
 
 @Module({
-  imports: [AiProvidersModule, ConversationsModule, ProductSearchModule],
+  imports: [AiProvidersModule, ConversationsModule, ProductSearchModule, PriceComparisonModule],
   controllers: [ChatController],
   providers: [AIOrchestratorService, AssistantTools, TurnLock],
 })

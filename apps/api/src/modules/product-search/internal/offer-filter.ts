@@ -1,5 +1,5 @@
 import {
-  foldText,
+  matchAttributeValue,
   type NormalizedOffer,
   type ProductSearchQuery,
   type SearchAttribute,
@@ -12,19 +12,7 @@ export function attributeMatches(
 ): boolean | null {
   const attribute = offer.attributes.find((candidate) => candidate.key === criterion.key);
   if (!attribute) return null;
-  const { value, op } = criterion;
-  if (typeof value === 'number' || ((op === 'lte' || op === 'gte') && !Array.isArray(value))) {
-    const target = typeof value === 'number' ? value : Number(value);
-    const actual = attribute.valueNumber ?? Number(attribute.valueText);
-    if (!Number.isFinite(actual) || !Number.isFinite(target)) return null;
-    if (op === 'lte') return actual <= target;
-    if (op === 'gte') return actual >= target;
-    return actual === target;
-  }
-  const actual = foldText(attribute.valueText ?? String(attribute.valueNumber));
-  const wanted = (Array.isArray(value) ? value : [value]).map(foldText);
-  // "melamina" coincide con "melamina blanca"; "si" con "sí".
-  return wanted.some((item) => actual === item || actual.split(' ').includes(item));
+  return matchAttributeValue(attribute.valueNumber ?? attribute.valueText, criterion);
 }
 
 export interface FilterResult {

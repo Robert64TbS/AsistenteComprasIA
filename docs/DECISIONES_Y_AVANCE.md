@@ -324,3 +324,49 @@
 
 - Que los GTIN y modelos de ML vengan bien llenados en ofertas reales (depende de la prueba en
   vivo). Las tolerancias de las reglas (10 % en capacidad y ancho, etc.) son una primera versión.
+
+## Fase 8: Comparador
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `shared/comparison.ts`: contratos `CompareRequest`, `Comparison` (filas con celdas que llevan
+  tienda y `fetchedAt`, totales, ranking con razones, reglas aplicadas), etiquetas de atributos
+  (`ATTRIBUTE_LABELS`) y `matchAttributeValue`, que ahora usan **el mismo** filtro de la búsqueda
+  y el comparador.
+- Módulo `price-comparison`: `PriceComparisonService` y `buildComparison` (función pura).
+  `POST /api/v1/compare`, público (D3), de 2 a 4 ofertas guardadas, sin llamar a tiendas ni a la IA.
+- Chat: tool `compare_offers` (toma presupuesto y preferencias de la conversación), evento SSE
+  `comparison` para pintar la tabla, regla nueva en el prompt ("no calcules totales por tu
+  cuenta") y el modo demo entiende "compáralas" (compara las 3 más baratas de la última búsqueda).
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Mejor opción por reglas fijas: descartar (agotada, otra moneda, fuera de presupuesto, no cumple requisito) → menor total con envío → más preferencias → stock → envío informado → dato más reciente → ID | Reproducible y explicable, como pide la aceptación; el último criterio (ID) garantiza que nunca hay empate | Puntaje con pesos (difícil de explicar en una frase) o que lo decida la IA |
+| Prioridad elegible: `total` (por defecto) o `match` | A veces importa más que cumpla lo pedido que ahorrar S/ 20 | Un solo criterio |
+| El presupuesto se compara con el **precio** (igual que la búsqueda); si con envío lo pasa, se avisa | Que una oferta que salió en la búsqueda no desaparezca al comparar | Usar el total con envío (inconsistente con la búsqueda) |
+| Envío desconocido no se suma y se avisa "el total puede subir"; a igualdad, gana la de envío informado | No inventar un costo de envío | Suponer un costo promedio |
+| La razón principal de la mejor opción es la regla que la separa de la segunda, con montos | Es lo que una persona quiere saber ("¿por qué esta?") | Listar todas las reglas para cada oferta |
+| `matchAttributeValue` pasó a `shared` y la usan el filtro de búsqueda y el comparador | Que "cumple melamina" signifique lo mismo en los dos lados (y en el frontend) | Dos implementaciones |
+| La tool `compare_offers` devuelve al modelo solo diferencias y razones, compactas | Menos tokens y menos espacio para que la IA "interprete" números | Mandar la tabla completa |
+| No se implementó `get_offer_details` | No hizo falta: la búsqueda ya da los atributos clave y el comparador el resto | Una tool más que mantener |
+| No se agregó `GET /products/:id` | No lo pide la fase; el frontend compara ofertas, no productos | Adelantarlo sin uso |
+
+### Verificado
+
+- Unit (`build-comparison.spec.ts`): total con envío y envío gratis, celdas con tienda y fecha,
+  descartes con su razón, prioridad `match`, mismo resultado con otro orden de entrada,
+  desempate por stock, sin mejor opción si nada pasa. `shared`: `matchAttributeValue` y el
+  contrato.
+- e2e (`test/compare.e2e-spec.ts`, con la tienda DEMO y Postgres reales): `/compare` público,
+  celdas con tienda y fecha, misma mejor opción en orden inverso, 400 y 404; en el chat,
+  "Compáralas" emite la tabla con el presupuesto de la conversación y el turno destaca la mejor.
+- Suite completa: 134 unit, 55 e2e, lint, typecheck, formato y build.
+
+### No verificado
+
+- Cómo explica un modelo real (OpenAI/Anthropic) las razones de `compare_offers`: los evals con
+  proveedores reales necesitan claves.

@@ -31,7 +31,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 5 | Motor de búsqueda | 🟨 implementada, pendiente de aprobación |
 | 6 | Integración Mercado Libre | 🟨 implementada con fixtures sintéticos; falta la prueba en vivo (D1) |
 | 7 | Normalización y matching | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
-| 8 | Comparador | ⬜ |
+| 8 | Comparador | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 9 | Frontend | ⬜ |
 | 10 | Integraciones adicionales | ⬜ |
 | 11 | Funciones avanzadas | ⬜ |
@@ -106,6 +106,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 ### Fase 8: Comparador
 **Entregables**: `PriceComparisonService` (diferencias de atributos, precio total con envío cuando se conoce, ranking según preferencias con explicación por regla), tool `compare_offers`, endpoints.
 **Aceptación**: cada celda de la comparación incluye tienda y `fetchedAt`; "mejor opción" es reproducible y explicable sin IA.
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`: `POST /api/v1/compare` (público) y la tool `compare_offers` del chat, con la misma lógica. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-8-comparador).
 
 ### Fase 9: Frontend
 **Entregables**: home, chat (SSE, chips de preguntas, tarjetas, filtros editables), catálogo (filtros, orden, paginación), comparador, favoritos, login. Responsive mobile-first.

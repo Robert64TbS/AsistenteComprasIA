@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ComparisonSchema } from './comparison';
 import {
   OfferSummarySchema,
   SearchCriteriaPatchSchema,
@@ -97,6 +98,8 @@ export const ChatStreamEventSchema = z.discriminatedUnion('type', [
     total: z.number().int().nonnegative(),
     storeStatuses: z.array(StoreSearchStatusSchema),
   }),
+  /** Comparación calculada por `compare_offers` (Fase 8), para pintar la tabla. */
+  z.object({ type: z.literal('comparison'), comparison: ComparisonSchema }),
   /** Respuesta final del asistente (ya guardada). */
   z.object({ type: z.literal('turn'), message: ConversationMessageSchema }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string() }),
