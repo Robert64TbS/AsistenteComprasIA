@@ -48,7 +48,7 @@ modules/product-search/
 
 ## 5. Seguridad
 
-- Claves (IA, tiendas, JWT) solo en variables de entorno del backend. El frontend solo conoce `VITE_API_URL`.
+- Claves (IA, tiendas, JWT) solo en variables de entorno del backend. El frontend solo conoce `VITE_API_URL` (opcional: si falta, pide la API al mismo origen, `/api/v1`).
 - `.env` fuera del repo; `.env.example` con todas las variables y sin valores.
 - Contraseñas con argon2; access token JWT corto (15 min) en memoria del front; refresh token en cookie `httpOnly`, `Secure`, `SameSite=Lax`, con rotación.
 - Rate limiting global y más estricto en auth y en mensajes del chat.

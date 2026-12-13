@@ -6,3 +6,4 @@ export * from './normalization';
 export * from './search';
 export * from './offer';
 export * from './comparison';
+export * from './favorites';

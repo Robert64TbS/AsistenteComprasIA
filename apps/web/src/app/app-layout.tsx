@@ -1,10 +1,63 @@
-import { NavLink, Outlet } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { NavLink, Outlet, useNavigate } from 'react-router';
+import { apiFetch } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { useCompare } from '@/stores/compare';
+import { useSession } from '@/stores/session';
 
-const NAV_ITEMS = [{ to: '/', label: 'Inicio' }] as const;
+const NAV_ITEMS = [
+  { to: '/', label: 'Inicio', end: true },
+  { to: '/chat', label: 'Asistente', end: false },
+  { to: '/catalogo', label: 'Catálogo', end: false },
+  { to: '/comparar', label: 'Comparar', end: false },
+  { to: '/favoritos', label: 'Favoritos', end: false },
+] as const;
 
-/** Layout base: cabecera, contenido y pie. Mobile-first; las secciones se suman en la Fase 9. */
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+  cn(
+    'whitespace-nowrap rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground',
+    isActive && 'bg-accent text-foreground',
+  );
+
+function SessionLink() {
+  const user = useSession((state) => state.user);
+  const ready = useSession((state) => state.ready);
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  if (!ready) return null;
+  if (!user) {
+    return (
+      <NavLink to="/login" className={linkClass}>
+        Ingresar
+      </NavLink>
+    );
+  }
+  const logout = async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } finally {
+      useSession.getState().clear();
+      client.clear();
+      await navigate('/');
+    }
+  };
+  return (
+    <button
+      type="button"
+      className={linkClass({ isActive: false })}
+      title={user.email}
+      onClick={() => {
+        void logout();
+      }}
+    >
+      Salir
+    </button>
+  );
+}
+
+/** Layout base: cabecera, contenido y pie. Mobile-first: la navegación hace scroll horizontal. */
 export function AppLayout() {
+  const compareCount = useCompare((state) => state.ids.length);
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -14,28 +67,27 @@ export function AppLayout() {
         Saltar al contenido
       </a>
       <header className="border-b">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
           <NavLink to="/" className="font-semibold tracking-tight">
             Asistente de Compras
           </NavLink>
-          <nav aria-label="Principal">
+          <nav aria-label="Principal" className="-mx-1 max-w-full overflow-x-auto">
             <ul className="flex items-center gap-1">
               {NAV_ITEMS.map((item) => (
                 <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    end
-                    className={({ isActive }) =>
-                      cn(
-                        'rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground',
-                        isActive && 'bg-accent text-foreground',
-                      )
-                    }
-                  >
+                  <NavLink to={item.to} end={item.end} className={linkClass}>
                     {item.label}
+                    {item.to === '/comparar' && compareCount > 0 && (
+                      <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+                        {compareCount}
+                      </span>
+                    )}
                   </NavLink>
                 </li>
               ))}
+              <li>
+                <SessionLink />
+              </li>
             </ul>
           </nav>
         </div>

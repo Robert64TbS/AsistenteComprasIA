@@ -32,7 +32,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 6 | Integración Mercado Libre | 🟨 implementada con fixtures sintéticos; falta la prueba en vivo (D1) |
 | 7 | Normalización y matching | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 8 | Comparador | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
-| 9 | Frontend | ⬜ |
+| 9 | Frontend | ✅ implementada (rama `feat/fase-9-frontend`); Playwright escrito, sin correr |
 | 10 | Integraciones adicionales | ⬜ |
 | 11 | Funciones avanzadas | ⬜ |
 | 12 | Producción | ⬜ |
@@ -112,6 +112,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 ### Fase 9: Frontend
 **Entregables**: home, chat (SSE, chips de preguntas, tarjetas, filtros editables), catálogo (filtros, orden, paginación), comparador, favoritos, login. Responsive mobile-first.
 **Aceptación**: flujos e2e con Playwright (buscar → comparar → ir a la tienda; chat armario → resultados → refinar); Lighthouse accesibilidad ≥ 90; ninguna clave en el bundle.
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-9-frontend`, con la API de favoritos que faltaba. Los dos flujos de Playwright están escritos (`apps/web/e2e`) pero **no se corrieron**: en el entorno donde se hizo no se pudo descargar el navegador. Lighthouse tampoco se midió. Sí se verificó que el bundle no trae claves. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-9-frontend).
 
 ### Fase 10: Integraciones adicionales
 Depende de acuerdos o feeds autorizados (ver INTEGRATIONS.md §5). Incluye `FeedStoreProvider` si se consigue un feed.

@@ -370,3 +370,67 @@
 
 - Cómo explica un modelo real (OpenAI/Anthropic) las razones de `compare_offers`: los evals con
   proveedores reales necesitan claves.
+
+## Fase 9: Frontend
+
+**Rama**: `feat/fase-9-frontend` (sobre `feat/fase-5-8-busqueda-comparador`).
+
+### Qué se hizo
+
+- **API de favoritos** (faltaba para la pantalla): módulo `favorites` con `GET /api/v1/favorites`,
+  `PUT` y `DELETE /api/v1/favorites/:offerId` (con login). Guarda el precio del momento y
+  devuelve cuánto cambió (`priceDiff`). Tope de 200 por usuario.
+- **Pantallas**: inicio (buscador → catálogo, botón al asistente), asistente (`/chat/:id?`),
+  catálogo (`/catalogo`), comparador (`/comparar`), favoritos (`/favoritos`) y login/registro
+  (`/login`). Navegación con contador de la lista de comparación y botón Salir.
+- **Chat**: lista de conversaciones, historial, stream SSE con `fetch` (indicador "Pensando… /
+  Buscando en las tiendas…"), tarjetas destacadas con la nota del asistente, preguntas con
+  opciones como chips (un toque las manda), filtros de la conversación como chips que se quitan
+  sin gastar IA (`PATCH /criteria`), tabla de comparación en vivo y botón "Abrir en el
+  comparador".
+- **Catálogo**: filtros en la URL (texto, categoría, precio, condición, orden, página), avisos
+  por tienda caída o lenta, paginación.
+- **Comparador**: hasta 4 ofertas guardadas en `localStorage` (solo IDs), prioridad total o
+  "lo que pedí", presupuesto, tabla con la mejor opción marcada y sus razones.
+- Componentes: `OfferCard` (DEMO siempre marcado, tienda, precio, envío, fecha de consulta,
+  enlace a la tienda en otra pestaña con `rel="noopener noreferrer nofollow"`) y
+  `ComparisonTable` (cada celda dice tienda y fecha, también para lectores de pantalla).
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| TanStack Query para datos del servidor y Zustand para sesión y lista de comparación | Caché y reintentos sin código propio; Zustand es mínimo para el estado local | Redux (mucho para esto) o todo con `useState` |
+| El access token vive solo en memoria; al recargar se pide otro con la cookie httpOnly de refresh | Un token en `localStorage` lo puede leer cualquier script inyectado | Guardarlo en `localStorage` |
+| SSE con `fetch` + `ReadableStream`, no `EventSource` | Hace falta POST con cuerpo y cabecera `Authorization` | `EventSource` (solo GET y sin cabeceras) |
+| Todo lo que llega de la API (JSON y cada evento SSE) se valida con los esquemas zod de `shared` | La UI nunca pinta datos con otra forma; un evento roto se descarta | Confiar en el tipo de TypeScript |
+| Ante un 401 se renueva la sesión una vez (una sola renovación aunque fallen varias peticiones a la vez) y se reintenta | El access token dura poco; el usuario no debería notarlo | Mandar al login en cada vencimiento |
+| `?next=` del login solo acepta rutas internas (`/x`, no `//x` ni `/\x`) | Evita redirecciones abiertas a otro sitio | Aceptar cualquier valor |
+| Filtros del catálogo en la URL | Se pueden compartir y el botón Atrás funciona | Estado interno |
+| Lista de comparación en `localStorage` (solo IDs, máx. 4) | Sobrevive a recargas y no necesita cuenta (D3) | Guardarla en el servidor |
+| Favoritos sobre la oferta, con el precio al guardar | Es lo que el usuario puede comprar y así ve si bajó (DATABASE_DESIGN) | Favorito sobre el producto |
+| `VITE_API_URL` pasó a opcional: sin valor, la API se pide al mismo origen | En producción el frontend y la API van detrás del mismo proxy (Fase 12) | Obligar a compilar con la URL |
+| Playwright con dos proyectos (móvil Pixel 7 y escritorio) | La app es mobile-first y la aceptación pide los dos flujos | Solo escritorio |
+| No se separó el bundle por rutas | 157 KB con gzip; Vite avisa por pasar 500 KB sin comprimir, pero no vale la complejidad todavía | `lazy()` en cada ruta |
+
+### Verificado
+
+- `vitest` (19 tests): parser SSE (eventos cortados entre chunks, `\r\n`, JSON roto),
+  `liveReducer` del chat, lista de comparación (tope 4, sin repetidos), `safeNext`,
+  `OfferCard` (DEMO, enlace con `noopener`/`noreferrer`, agregar al comparador),
+  `ComparisonTable`, layout y rutas (404, chat sin sesión pide login) y la página del chat con
+  `fetch` simulado (historial, tarjeta destacada con su nota, chips de preguntas, quitar un filtro
+  manda el `PATCH` correcto).
+- e2e de la API (`test/favorites.e2e-spec.ts`): agregar idempotente sin perder el precio
+  original, 404, borrar, y que sin login devuelva 401. Suite completa: 134 unit + 57 e2e.
+- Typecheck, lint, formato y `vite build`. Se buscó en el bundle nombres de claves y prefijos de
+  tokens: no hay ninguna.
+
+### No verificado
+
+- **Playwright**: `apps/web/e2e/buscar-comparar.spec.ts` y `chat-armario.spec.ts` están
+  escritos pero no se corrieron (no se pudo descargar Chromium en ese entorno). Para correrlos:
+  `docker compose up`, luego `cd apps/web && npx playwright install && pnpm e2e`.
+- **Lighthouse ≥ 90 en accesibilidad**: no se midió. Se cuidó lo básico (etiquetas, `aria-live`
+  en el chat, foco visible, enlace "Saltar al contenido", contraste de shadcn), pero falta medir.
+- Cómo se ve en un teléfono real: solo se probó con jsdom.
