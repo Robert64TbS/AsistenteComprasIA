@@ -14,6 +14,7 @@ import { RedisModule } from './infrastructure/redis/redis.module';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConversationsModule } from './modules/conversations/conversations.module';
+import { FavoritesModule } from './modules/favorites/favorites.module';
 import { HealthModule } from './modules/health/health.module';
 import { PriceComparisonModule } from './modules/price-comparison/price-comparison.module';
 import { ProductCatalogModule } from './modules/product-catalog/product-catalog.module';
@@ -52,6 +53,7 @@ import { UsersModule } from './modules/users/users.module';
     ProductCatalogModule,
     ProductSearchModule,
     PriceComparisonModule,
+    FavoritesModule,
     ConversationsModule,
     AiAssistantModule,
   ],

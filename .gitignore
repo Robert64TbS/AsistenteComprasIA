@@ -11,3 +11,7 @@ probe-result.json
 
 # Cliente de Prisma generado (`pnpm --filter @asistente-compras/api prisma:generate`)
 apps/api/src/infrastructure/prisma/generated/
+
+# Playwright
+test-results/
+playwright-report/
