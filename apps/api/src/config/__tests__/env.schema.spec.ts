@@ -16,10 +16,13 @@ describe('validateEnv', () => {
     expect(env.THROTTLE_LIMIT).toBe(100);
   });
 
-  it.each(['DATABASE_URL', 'REDIS_URL', 'CORS_ORIGIN', 'JWT_ACCESS_SECRET'])('impide arrancar si falta %s', (name) => {
-    const env = Object.fromEntries(Object.entries(validEnv).filter(([key]) => key !== name));
-    expect(() => validateEnv(env)).toThrow(name);
-  });
+  it.each(['DATABASE_URL', 'REDIS_URL', 'CORS_ORIGIN', 'JWT_ACCESS_SECRET'])(
+    'impide arrancar si falta %s',
+    (name) => {
+      const env = Object.fromEntries(Object.entries(validEnv).filter(([key]) => key !== name));
+      expect(() => validateEnv(env)).toThrow(name);
+    },
+  );
 
   it('trata una variable vacía como ausente', () => {
     expect(() => validateEnv({ ...validEnv, DATABASE_URL: '  ' })).toThrow('DATABASE_URL');
