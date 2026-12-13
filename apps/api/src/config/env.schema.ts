@@ -13,11 +13,44 @@ export const booleanFlag = z
   .enum(['true', 'false', '1', '0'], { error: 'Debe ser true o false' })
   .transform((value) => value === 'true' || value === '1');
 
+/** Cadena opcional: vacía o solo espacios cuenta como no definida (`.env` con `CLAVE=`). */
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : undefined));
+
+/** Precio en USD por millón de tokens, por modelo (AI_ARCHITECTURE.md §9). */
+export const aiPricingSchema = z.record(
+  z.string().min(1),
+  z.object({
+    input: z.number().nonnegative(),
+    output: z.number().nonnegative(),
+    cachedInput: z.number().nonnegative().optional(),
+  }),
+);
+export type AiPricing = z.infer<typeof aiPricingSchema>;
+
+const aiPricingJson = optionalString.transform((value, ctx) => {
+  if (!value) return {};
+  try {
+    const parsed = aiPricingSchema.safeParse(JSON.parse(value));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // se reporta abajo
+  }
+  ctx.addIssue({
+    code: 'custom',
+    message: 'AI_PRICING_JSON debe ser un JSON {"modelo": {"input": n, "output": n}}',
+  });
+  return z.NEVER;
+});
+
 /**
  * Variables de entorno de la API. Si falta una obligatoria o tiene un formato inválido,
  * la aplicación no arranca (ARCHITECTURE.md §7).
  */
-export const envSchema = z.object({
+const baseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: requiredString('DATABASE_URL').pipe(
@@ -52,6 +85,49 @@ export const envSchema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   /** Cookie del refresh token con `Secure`. Por defecto activo salvo en development y test. */
   COOKIE_SECURE: booleanFlag.optional(),
+
+  // ─── IA (Fase 3) ───
+  /** `fake` = asistente de demostración sin red (por defecto, para desarrollo y tests). */
+  AI_PROVIDER: z.enum(['openai', 'anthropic', 'fake']).default('fake'),
+  OPENAI_API_KEY: optionalString,
+  OPENAI_MODEL: optionalString,
+  OPENAI_MODEL_CHEAP: optionalString,
+  ANTHROPIC_API_KEY: optionalString,
+  ANTHROPIC_MODEL: optionalString,
+  ANTHROPIC_MODEL_CHEAP: optionalString,
+  /** Esfuerzo de razonamiento que se pide al modelo. Sin valor, el del modelo. */
+  AI_EFFORT: z.enum(['low', 'medium', 'high']).optional(),
+  /** Incluye los tokens de razonamiento de los modelos que piensan antes de responder. */
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(64_000).default(4096),
+  AI_MAX_CONTEXT_MESSAGES: z.coerce.number().int().min(2).max(100).default(20),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(30_000),
+  AI_DAILY_TOKEN_BUDGET_USER: z.coerce.number().int().positive().default(200_000),
+  AI_DAILY_TOKEN_BUDGET_GLOBAL: z.coerce.number().int().positive().default(5_000_000),
+  AI_PRICING_JSON: aiPricingJson,
+});
+
+export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
+  const requireFor = (provider: string, keys: (keyof typeof env)[]) => {
+    for (const key of keys) {
+      if (!env[key]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} es obligatoria con AI_PROVIDER=${provider}`,
+        });
+      }
+    }
+  };
+  if (env.AI_PROVIDER === 'openai') requireFor('openai', ['OPENAI_API_KEY', 'OPENAI_MODEL']);
+  if (env.AI_PROVIDER === 'anthropic')
+    requireFor('anthropic', ['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL']);
+  if (env.AI_PROVIDER === 'fake' && env.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AI_PROVIDER'],
+      message: 'AI_PROVIDER=fake no está permitido en producción',
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

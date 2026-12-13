@@ -1,0 +1,19 @@
+{
+  "id": "msg_01Tool",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-model",
+  "content": [
+    { "type": "thinking", "thinking": "", "signature": "sig-tool" },
+    { "type": "text", "text": "Busco opciones." },
+    {
+      "type": "tool_use",
+      "id": "toolu_01",
+      "name": "search_products",
+      "input": { "text": "armario melamina", "budget": { "max": 600 } }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": { "input_tokens": 300, "output_tokens": 40 }
+}

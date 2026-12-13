@@ -68,4 +68,46 @@ describe('validateEnv', () => {
     expect(validateEnv({ ...validEnv, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
     expect(validateEnv(validEnv).COOKIE_SECURE).toBeUndefined();
   });
+
+  describe('IA', () => {
+    it('usa el proveedor fake por defecto fuera de producción', () => {
+      const env = validateEnv(validEnv);
+      expect(env.AI_PROVIDER).toBe('fake');
+      expect(env.AI_MAX_OUTPUT_TOKENS).toBe(4096);
+      expect(env.AI_PRICING_JSON).toEqual({});
+    });
+
+    it('rechaza el proveedor fake en producción', () => {
+      expect(() => validateEnv({ ...validEnv, NODE_ENV: 'production' })).toThrow(
+        'AI_PROVIDER=fake no está permitido en producción',
+      );
+    });
+
+    it.each([
+      ['openai', 'OPENAI_API_KEY'],
+      ['anthropic', 'ANTHROPIC_MODEL'],
+    ])('con AI_PROVIDER=%s exige %s', (provider, missing) => {
+      expect(() => validateEnv({ ...validEnv, AI_PROVIDER: provider, OPENAI_API_KEY: '' })).toThrow(
+        missing,
+      );
+    });
+
+    it('acepta la configuración completa de un proveedor', () => {
+      const env = validateEnv({
+        ...validEnv,
+        AI_PROVIDER: 'anthropic',
+        ANTHROPIC_API_KEY: 'clave',
+        ANTHROPIC_MODEL: 'modelo-principal',
+        AI_PRICING_JSON: '{"modelo-principal":{"input":1,"output":5}}',
+      });
+      expect(env.ANTHROPIC_MODEL_CHEAP).toBeUndefined();
+      expect(env.AI_PRICING_JSON).toEqual({ 'modelo-principal': { input: 1, output: 5 } });
+    });
+
+    it('rechaza un AI_PRICING_JSON mal formado', () => {
+      expect(() => validateEnv({ ...validEnv, AI_PRICING_JSON: '{nope' })).toThrow(
+        'AI_PRICING_JSON',
+      );
+    });
+  });
 });
