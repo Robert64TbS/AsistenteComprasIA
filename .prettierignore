@@ -4,3 +4,4 @@ coverage
 node_modules
 docs
 scripts
+apps/api/src/infrastructure/prisma/generated

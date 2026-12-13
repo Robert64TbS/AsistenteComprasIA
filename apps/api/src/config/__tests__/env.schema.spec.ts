@@ -4,6 +4,7 @@ const validEnv = {
   DATABASE_URL: 'postgresql://postgres:secreto@localhost:5432/asistente',
   REDIS_URL: 'redis://localhost:6379',
   CORS_ORIGIN: 'http://localhost:5173',
+  JWT_ACCESS_SECRET: 'x'.repeat(32),
 };
 
 describe('validateEnv', () => {
@@ -15,7 +16,7 @@ describe('validateEnv', () => {
     expect(env.THROTTLE_LIMIT).toBe(100);
   });
 
-  it.each(['DATABASE_URL', 'REDIS_URL', 'CORS_ORIGIN'])('impide arrancar si falta %s', (name) => {
+  it.each(['DATABASE_URL', 'REDIS_URL', 'CORS_ORIGIN', 'JWT_ACCESS_SECRET'])('impide arrancar si falta %s', (name) => {
     const env = Object.fromEntries(Object.entries(validEnv).filter(([key]) => key !== name));
     expect(() => validateEnv(env)).toThrow(name);
   });
@@ -51,5 +52,17 @@ describe('validateEnv', () => {
 
   it('rechaza un origen de CORS inválido', () => {
     expect(() => validateEnv({ ...validEnv, CORS_ORIGIN: '*' })).toThrow('CORS_ORIGIN');
+  });
+
+  it('exige un JWT_ACCESS_SECRET de al menos 32 caracteres', () => {
+    expect(() => validateEnv({ ...validEnv, JWT_ACCESS_SECRET: 'corto' })).toThrow(
+      'al menos 32 caracteres',
+    );
+  });
+
+  it('interpreta COOKIE_SECURE como booleano ("false" no es true)', () => {
+    expect(validateEnv({ ...validEnv, COOKIE_SECURE: 'false' }).COOKIE_SECURE).toBe(false);
+    expect(validateEnv({ ...validEnv, COOKIE_SECURE: 'true' }).COOKIE_SECURE).toBe(true);
+    expect(validateEnv(validEnv).COOKIE_SECURE).toBeUndefined();
   });
 });

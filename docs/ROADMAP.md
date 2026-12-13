@@ -25,7 +25,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 |---|---|---|
 | 0 | Análisis y planificación | 🟨 D2–D6 aprobadas; D1 espera el sondeo de ML |
 | 1 | Infraestructura | 🟨 implementada, pendiente de aprobación |
-| 2 | Base de datos | ⬜ |
+| 2 | Base de datos | 🟨 implementada, pendiente de aprobación |
 | 3 | Sistema de IA | ⬜ |
 | 4 | Conversaciones | ⬜ |
 | 5 | Motor de búsqueda | ⬜ |
@@ -63,6 +63,13 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 ### Fase 2: Base de datos
 **Entregables**: schema Prisma de DATABASE_DESIGN.md (reemplaza el `Pool` de `pg` que usa `/health` en la Fase 1), migración inicial + índices `pg_trgm`/FTS, seed (tiendas, categorías base), `PrismaService`, módulos Users y Auth (registro, login, refresh con rotación, guards). `Product` con `brandKey`/`modelKey` normalizados y la función de normalización en `shared`, con tests.
 **Aceptación**: `prisma migrate deploy` limpio; tests de integración de Auth contra Postgres real (Testcontainers o compose de test); refresh token reutilizado = revocación de la familia.
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-2-base-de-datos`. Detalle y decisiones en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-2-base-de-datos).
+- Prisma 7.10.1 con adaptador `pg`; cliente generado en `apps/api/src/infrastructure/prisma/generated` (no se versiona, se genera en `postinstall`). Migración `init` con `pg_trgm` y el índice FTS; `prisma migrate diff` contra el schema queda vacío.
+- Seed idempotente: 4 tiendas y 12 categorías. `docker compose up` aplica migraciones y seed antes de arrancar la API.
+- Users (`GET /users/me`, `PATCH /users/me/preferences`) y Auth (`register`, `login`, `refresh`, `logout`), argon2id, refresh token opaco en cookie `httpOnly` con rotación por familia (`RefreshToken.familyId`).
+- `normalizeBrandKey`, `normalizeModelKey` y `normalizeGtin` en `shared`, con tests.
+- Verificado: e2e contra PostgreSQL y Redis reales (los de compose o CI, sin Testcontainers): reutilizar un refresh token revoca la familia.
 
 ### Fase 3: Sistema de IA
 **Entregables**: `AIProvider`, `OpenAIProvider`, `AnthropicProvider`, `AIProviderFactory`, `AiUsageService`, presupuestos en Redis, `FakeAIProvider`.

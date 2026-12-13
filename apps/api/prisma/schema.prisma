@@ -1,0 +1,371 @@
+// Prisma 7: la URL de conexión se lee en prisma.config.ts y en PrismaService (adaptador pg).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/infrastructure/prisma/generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Usuarios y auth ─────────────
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         UserRole @default(USER)
+  preferences  Json?    // p. ej. { "district": "Miraflores", "currency": "PEN" }
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  conversations Conversation[]
+  favorites     Favorite[]
+  aiUsages      AiUsage[]
+  searchQueries SearchQuery[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  familyId  String    @db.Uuid // todos los tokens de una misma sesión (rotación)
+  tokenHash String    @unique // sha256 del token; el token nunca se guarda
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+// ───────────── Conversaciones e IA ─────────────
+
+enum ConversationStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  TOOL
+}
+
+model Conversation {
+  id        String             @id @default(uuid()) @db.Uuid
+  userId    String             @db.Uuid // el chat exige login (D3)
+  title     String?
+  status    ConversationStatus @default(ACTIVE)
+  criteria  Json?              // ProductSearchQuery parcial vigente
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages      Message[]
+  searchQueries SearchQuery[]
+  aiUsages      AiUsage[]
+
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @db.Uuid
+  role           MessageRole
+  content        String      // texto visible
+  structured     Json?       // AssistantTurn validado, o tool call / tool result
+  toolName       String?
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AiUsage {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String?  @db.Uuid
+  conversationId String?  @db.Uuid
+  provider       String   // "openai" | "anthropic"
+  model          String
+  purpose        String   // "chat" | "title" | "extraction"
+  inputTokens    Int
+  outputTokens   Int
+  costUsd        Decimal  @db.Decimal(10, 6)
+  latencyMs      Int
+  success        Boolean
+  createdAt      DateTime @default(now())
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// ───────────── Tiendas y catálogo ─────────────
+
+enum IntegrationStatus {
+  ACTIVE       // se consulta
+  DEGRADED     // responde con errores, circuit breaker activo
+  PLANNED      // conector preparado, sin acceso autorizado aún
+  UNAVAILABLE  // sin mecanismo de acceso permitido
+  DISABLED     // apagado manualmente
+  DEMO         // fixtures, solo desarrollo
+}
+
+model Store {
+  id                String            @id @default(uuid()) @db.Uuid
+  code              String            @unique // "mercadolibre_pe", "falabella_pe"
+  name              String
+  country           String            @db.Char(2) // "PE"
+  currency          String            @db.Char(3) // "PEN"
+  websiteUrl        String
+  logoUrl           String?
+  integrationStatus IntegrationStatus @default(PLANNED)
+  notes             String?           // resumen de INTEGRATIONS.md
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  offers        ProductOffer[]
+  categoryMaps  StoreCategoryMap[]
+}
+
+model Category {
+  id       String  @id @default(uuid()) @db.Uuid
+  slug     String  @unique // "muebles/armarios"
+  name     String
+  parentId String? @db.Uuid
+
+  parent   Category?          @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[]         @relation("CategoryTree")
+  products Product[]
+  storeMaps StoreCategoryMap[]
+}
+
+model StoreCategoryMap {
+  storeId            String @db.Uuid
+  externalCategoryId String
+  categoryId         String @db.Uuid
+
+  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([storeId, externalCategoryId])
+}
+
+model Product {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  brand       String?
+  model       String?  // MPN / modelo del fabricante, tal como lo da la fuente
+  brandKey    String?  // marca normalizada: minúsculas, sin tildes ni espacios extra ("samsung")
+  modelKey    String?  // modelo normalizado: minúsculas, sin espacios ni guiones ("rt38k5930s8")
+  categoryId  String?  @db.Uuid
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category      Category?         @relation(fields: [categoryId], references: [id])
+  variants      ProductVariant[]
+  offers        ProductOffer[]
+  relationsFrom ProductRelation[] @relation("RelationFrom")
+  relationsTo   ProductRelation[] @relation("RelationTo")
+
+  @@unique([brandKey, modelKey])
+  @@index([categoryId])
+}
+
+model ProductVariant {
+  id         String   @id @default(uuid()) @db.Uuid
+  productId  String   @db.Uuid
+  gtin       String?  @unique // EAN/UPC
+  label      String   // "Blanco / 100 cm"
+  attributes Json     // { "color": "blanco", "width_cm": 100 }
+  createdAt  DateTime @default(now())
+
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  offers  ProductOffer[]
+
+  @@index([productId])
+}
+
+enum Availability {
+  IN_STOCK
+  LOW_STOCK
+  OUT_OF_STOCK
+  PREORDER
+  UNKNOWN
+}
+
+enum ItemCondition {
+  NEW
+  USED
+  REFURBISHED
+  UNKNOWN
+}
+
+model ProductOffer {
+  id                 String        @id @default(uuid()) @db.Uuid
+  storeId            String        @db.Uuid
+  externalId         String        // ID en la tienda (p. ej. MPE123456)
+  externalProductId  String?       // ID de catálogo de la tienda, si existe
+  productId          String?       @db.Uuid
+  variantId          String?       @db.Uuid
+  title              String
+  description        String?
+  brand              String?
+  url                String        // URL original de la tienda
+  imageUrl           String?
+  images             String[]
+  price              Decimal       @db.Decimal(12, 2)
+  originalPrice      Decimal?      @db.Decimal(12, 2)
+  currency           String        @db.Char(3)
+  availability       Availability  @default(UNKNOWN)
+  availableQuantity  Int?
+  condition          ItemCondition @default(UNKNOWN)
+  shippingCost       Decimal?      @db.Decimal(12, 2) // null = desconocido
+  freeShipping       Boolean?
+  sellerName         String?
+  externalCategoryId String?
+  rawData            Json?         // respuesta original recortada, para depurar normalización
+  fetchedAt          DateTime      // cuándo se consultó en la tienda
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  store         Store              @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  product       Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant       ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  attributes    ProductAttribute[]
+  priceHistory  PriceHistory[]
+  searchResults SearchResult[]
+  favorites     Favorite[]
+
+  @@unique([storeId, externalId])
+  // Índice trigram para búsqueda aproximada por título (la extensión pg_trgm se crea en la
+  // migración inicial). El índice FTS es una expresión y vive solo en la migración SQL.
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "product_offer_title_trgm")
+  @@index([productId])
+  @@index([variantId])
+  @@index([storeId, price])
+  @@index([fetchedAt])
+}
+
+model ProductAttribute {
+  id          String  @id @default(uuid()) @db.Uuid
+  offerId     String  @db.Uuid
+  key         String  // clave normalizada: "width_cm", "material", "color"
+  label       String  // etiqueta original de la tienda: "Ancho"
+  valueText   String?
+  valueNumber Decimal? @db.Decimal(14, 4)
+  unit        String? // "cm", "kg"
+
+  offer ProductOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@unique([offerId, key])
+  @@index([key, valueNumber])
+}
+
+enum RelationType {
+  EQUIVALENT   // mismo uso y especificaciones comparables, distinta marca/modelo
+  ALTERNATIVE  // resuelve la misma necesidad con diferencias relevantes
+}
+
+enum MatchMethod {
+  GTIN
+  BRAND_MODEL
+  STORE_CATALOG_ID
+  MANUAL
+  AI_SUGGESTED // requiere revisión; nunca se muestra como "idéntico"
+}
+
+model ProductRelation {
+  fromProductId String       @db.Uuid
+  toProductId   String       @db.Uuid
+  type          RelationType
+  method        MatchMethod
+  confidence    Decimal      @db.Decimal(3, 2) // 0.00 – 1.00
+  createdAt     DateTime     @default(now())
+
+  from Product @relation("RelationFrom", fields: [fromProductId], references: [id], onDelete: Cascade)
+  to   Product @relation("RelationTo", fields: [toProductId], references: [id], onDelete: Cascade)
+
+  @@id([fromProductId, toProductId])
+}
+
+model PriceHistory {
+  id            BigInt       @id @default(autoincrement())
+  offerId       String       @db.Uuid
+  price         Decimal      @db.Decimal(12, 2)
+  originalPrice Decimal?     @db.Decimal(12, 2)
+  currency      String       @db.Char(3)
+  availability  Availability
+  recordedAt    DateTime     @default(now())
+
+  offer ProductOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, recordedAt])
+}
+
+// ───────────── Búsquedas y favoritos ─────────────
+
+enum SearchSource {
+  CHAT
+  CATALOG
+}
+
+model SearchQuery {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String?      @db.Uuid
+  conversationId String?      @db.Uuid
+  source         SearchSource
+  text           String?
+  criteria       Json         // ProductSearchQuery validado
+  criteriaHash   String       // sha1 de criteria normalizado
+  storeStatuses  Json         // [{ store, status, latencyMs, error? }]
+  totalResults   Int
+  createdAt      DateTime     @default(now())
+
+  user         User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  conversation Conversation?  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  results      SearchResult[]
+
+  @@index([criteriaHash, createdAt])
+  @@index([userId, createdAt])
+}
+
+model SearchResult {
+  searchQueryId String  @db.Uuid
+  offerId       String  @db.Uuid
+  rank          Int
+  score         Decimal @db.Decimal(6, 4)
+  priceAtSearch Decimal @db.Decimal(12, 2)
+
+  searchQuery SearchQuery  @relation(fields: [searchQueryId], references: [id], onDelete: Cascade)
+  offer       ProductOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@id([searchQueryId, offerId])
+  @@index([searchQueryId, rank])
+}
+
+model Favorite {
+  userId       String   @db.Uuid
+  offerId      String   @db.Uuid
+  priceAtSave  Decimal  @db.Decimal(12, 2)
+  createdAt    DateTime @default(now())
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offer ProductOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@id([userId, offerId])
+}

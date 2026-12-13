@@ -8,3 +8,6 @@ probe-result.json
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Cliente de Prisma generado (`pnpm --filter @asistente-compras/api prisma:generate`)
+apps/api/src/infrastructure/prisma/generated/

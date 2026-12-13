@@ -1,29 +1,17 @@
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import { ApiErrorResponseSchema, HealthResponseSchema } from '@asistente-compras/shared';
 import type Redis from 'ioredis';
 import request from 'supertest';
 import type { App } from 'supertest/types';
-import { AppModule } from '../src/app.module';
 import { REDIS_CLIENT } from '../src/infrastructure/redis/redis.constants';
-import { setupApp } from '../src/setup-app';
+import { createTestApp } from './support/test-app';
 import { TestErrorsController } from './support/test-errors.controller';
 
 describe('API (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [TestErrorsController],
-    }).compile();
-
-    app = moduleRef.createNestApplication();
-    setupApp(app);
-    await app.init();
-
-    // Base de Redis exclusiva de tests: se limpia para que los contadores del rate limit empiecen de cero.
-    await app.get<Redis>(REDIS_CLIENT).flushdb();
+    app = await createTestApp({ controllers: [TestErrorsController] });
   });
 
   afterAll(async () => {

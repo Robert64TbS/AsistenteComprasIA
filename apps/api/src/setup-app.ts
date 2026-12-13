@@ -1,12 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { createValidationPipe } from './common/pipes/create-validation-pipe';
 import type { Env } from './config/env.schema';
+import { API_PREFIX } from './setup-app.constants';
 
-export const API_PREFIX = 'api/v1';
+export { API_PREFIX };
 
 /** Configuración HTTP común a `main.ts` y a los tests e2e, para probar lo mismo que se despliega. */
 export function setupApp(app: INestApplication): void {
@@ -14,6 +16,7 @@ export function setupApp(app: INestApplication): void {
 
   app.useLogger(app.get(Logger));
   app.use(helmet());
+  app.use(cookieParser());
   app.enableCors({
     origin: config.get('CORS_ORIGIN', { infer: true }),
     credentials: true,
