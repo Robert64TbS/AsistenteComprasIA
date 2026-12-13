@@ -181,11 +181,13 @@ function stripUndefined<T extends object>(value: T): Partial<T> {
 // Resultados
 
 export const AvailabilitySchema = z.enum(['in_stock', 'low_stock', 'out_of_stock', 'unknown']);
-export const OfferConditionSchema = z.enum(['new', 'used', 'refurbished']);
+export const OfferConditionSchema = z.enum(['new', 'used', 'refurbished', 'unknown']);
 
 /** Lo mínimo para pintar una tarjeta de oferta. Todo dato sale de la tienda, nunca de la IA. */
 export const OfferSummarySchema = z.object({
   id: z.uuid(),
+  /** Producto canónico al que se asoció la oferta (Fase 7); null si no se pudo identificar. */
+  productId: z.uuid().nullable(),
   storeCode: z.string(),
   storeName: z.string(),
   title: z.string(),

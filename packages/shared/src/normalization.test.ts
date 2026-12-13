@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeBrandKey, normalizeGtin, normalizeModelKey } from './normalization';
+import { normalizeBrandKey, normalizeGtin, normalizeModelKey, searchTokens } from './normalization';
 
 describe('normalizeBrandKey', () => {
   it.each([
@@ -54,5 +54,15 @@ describe('normalizeGtin', () => {
 
   it.each([null, '', '123', '0000000000000'])('rechaza %p', (input) => {
     expect(normalizeGtin(input)).toBeNull();
+  });
+});
+
+describe('searchTokens', () => {
+  it('pliega tildes, quita palabras vacías y repetidas', () => {
+    expect(searchTokens('Busco un armario de Melamína, armario blanco')).toEqual([
+      'armario',
+      'melamina',
+      'blanco',
+    ]);
   });
 });

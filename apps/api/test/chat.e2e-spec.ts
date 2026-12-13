@@ -38,6 +38,7 @@ const OFFERS: OfferSummary[] = [
     shippingCost: null,
     attributes: { width_cm: 100, material: 'melamina' },
     isDemo: true,
+    productId: null,
     fetchedAt: '2026-12-13T10:00:00.000Z',
   },
   {
@@ -57,6 +58,7 @@ const OFFERS: OfferSummary[] = [
     shippingCost: 25,
     attributes: { width_cm: 118, material: 'melamina' },
     isDemo: true,
+    productId: null,
     fetchedAt: '2026-12-13T10:00:00.000Z',
   },
 ];

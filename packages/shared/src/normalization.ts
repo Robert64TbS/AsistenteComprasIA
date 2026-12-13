@@ -75,3 +75,54 @@ export function normalizeGtin(gtin: string | null | undefined): string | null {
   const expected = (10 - (sum % 10)) % 10;
   return expected === check ? digits.padStart(14, '0') : null;
 }
+
+/** Minúsculas, sin tildes ni símbolos: para comparar textos ("Melamína" = "melamina"). */
+export function foldText(value: string): string {
+  return toWords(value);
+}
+
+const STOPWORDS = new Set([
+  'de',
+  'del',
+  'la',
+  'el',
+  'los',
+  'las',
+  'un',
+  'una',
+  'unos',
+  'unas',
+  'y',
+  'o',
+  'u',
+  'con',
+  'sin',
+  'para',
+  'por',
+  'en',
+  'a',
+  'al',
+  'que',
+  'mi',
+  'me',
+  'quiero',
+  'busco',
+  'necesito',
+  'algo',
+  'tipo',
+  'muy',
+  'mas',
+  'menos',
+  'hasta',
+  'entre',
+  'soles',
+  'precio',
+]);
+
+/** Palabras con significado de una búsqueda, ya plegadas y sin repetir. */
+export function searchTokens(text: string): string[] {
+  const words = toWords(text)
+    .split(' ')
+    .filter((word) => word.length >= 2 && !STOPWORDS.has(word));
+  return [...new Set(words)];
+}

@@ -28,7 +28,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 2 | Base de datos | 🟨 implementada, pendiente de aprobación |
 | 3 | Sistema de IA | 🟨 implementada, falta la prueba con claves reales |
 | 4 | Conversaciones | 🟨 implementada, faltan los evals con proveedores reales |
-| 5 | Motor de búsqueda | ⬜ |
+| 5 | Motor de búsqueda | 🟨 implementada, pendiente de aprobación |
 | 6 | Integración Mercado Libre | ⬜ |
 | 7 | Normalización y matching | ⬜ |
 | 8 | Comparador | ⬜ |
@@ -86,6 +86,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 ### Fase 5: Motor de búsqueda
 **Entregables**: `StoreProvider`, `StoreProviderRegistry`, `ProductSearchService` (fan-out, timeouts, reintentos, circuit breaker, caché, ranking, paginación), `NormalizedOffer` en `shared`, `DemoStoreProvider` con fixtures marcados (D2), `ProductCatalogService.upsertOffers`, `ZodValidationPipe` para los endpoints que reciben `ProductSearchQuery` (A9).
 **Aceptación**: con 2 providers fake (uno lento y uno que falla), la búsqueda devuelve resultados del sano y `storeStatuses` correcto dentro del timeout; segunda búsqueda igual sale de caché; el catálogo y la tool del chat usan el mismo servicio.
+
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-5-8-busqueda-comparador`. Los criterios de aceptación pasan en e2e (providers falsos lento y caído, caché, chat y catálogo con el mismo servicio). Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-5-motor-de-búsqueda).
 
 > Nota: el modelo `NormalizedOffer` se define aquí (no en la Fase 7), porque el conector de la Fase 6 ya debe devolverlo. La Fase 7 se centra en matching y deduplicación.
 

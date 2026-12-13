@@ -19,6 +19,7 @@ function offer(overrides: Partial<OfferSummary> = {}): OfferSummary {
     shippingCost: 30,
     attributes: {},
     isDemo: true,
+    productId: null,
     fetchedAt: '2026-12-13T10:00:00.000Z',
     ...overrides,
   };

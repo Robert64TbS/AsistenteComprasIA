@@ -165,3 +165,59 @@
   cuestan dinero. Te toca: con las claves en `apps/api/.env`, correr
   `AI_PROVIDER=anthropic pnpm --filter api eval` y lo mismo con `openai`. Si un caso falla, el
   log muestra la conversación y qué comprobación no se cumplió.
+
+## Fase 5: Motor de búsqueda
+
+**Rama**: `feat/fase-5-8-busqueda-comparador`.
+
+### Qué se hizo
+
+- `packages/shared`: `NormalizedOffer` y `NormalizedAttribute` (lo que devuelve cualquier
+  conector), `OfferSummary.productId`, condición `unknown`, `StoreSummary`, `CategorySummary`,
+  `OfferIdsQuery` y `searchTokens()` (palabras de búsqueda sin tildes ni palabras vacías).
+- Módulo `integrations`: interfaz `StoreProvider`, `ProviderError` (qué errores se reintentan,
+  `Retry-After`, cuánto abrir el circuito), `StoreProviderRegistry` (qué tiendas se consultan y
+  por qué se omiten las demás), `DemoStoreProvider` con 32 productos de ejemplo marcados como
+  demo (D2) y `UnavailableStoreProvider` para Falabella y Sodimac.
+- Módulo `product-catalog`: `upsertOffers` (oferta + atributos + historial de precios en una
+  transacción, evento `offer.updated` cuando cambia el precio), `GET /offers?ids=`,
+  `GET /offers/:id`, `GET /stores`, `GET /categories`.
+- Módulo `product-search`: `POST /search` (sin sesión, 30 por minuto) y el mismo
+  `ProductSearchService` para el chat. Consulta las tiendas en paralelo con tiempo máximo,
+  reintentos con espera creciente, circuito por tienda en Redis, valida cada oferta con zod,
+  quita duplicados, filtra, ordena, guarda en la BD y en caché, y pagina.
+- `DomainEventsService` propio (eventos en el mismo proceso) en lugar de `@nestjs/event-emitter`.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| La caché guarda la **lista ordenada completa** de IDs por búsqueda (sin página) y las páginas salen de ahí | Cambiar de página no vuelve a consultar tiendas y el orden no salta entre páginas | Cachear cada página por separado |
+| En un acierto de caché las ofertas se leen de la BD por ID | La caché pesa poco y los datos salen de una sola fuente | Guardar las ofertas completas en Redis |
+| Si alguna tienda falló, la caché dura 60 s (no 10 min); si fallaron todas, no se guarda | Una caída pasajera no deja resultados incompletos 10 minutos | El mismo TTL siempre |
+| Solo ofertas en soles; las agotadas no se muestran | Comparar precios en distintas monedas engaña; una agotada no se puede comprar | Convertir monedas / mostrar agotadas al final |
+| Si un atributo exigido **contradice** la oferta, se descarta; si la tienda no lo informa, se mantiene con menos puntaje | Muchas tiendas no informan medidas; descartarlas dejaría la búsqueda vacía | Descartar todo lo que no informa el atributo |
+| Puntaje: texto 50 %, preferencias 25 %, precio 15 %, disponibilidad 10 %, empate por tienda e ID | Reproducible y explicable, sin IA | Ordenar con IA |
+| Circuito por tienda en Redis (3 fallos seguidos → 5 min cerrado; el conector puede pedir más, p. ej. 403) | Compartido entre instancias y no castiga la búsqueda con tiendas caídas | Circuito en memoria por proceso |
+| Los reintentos caben dentro del tiempo máximo de la tienda, y se espera con `Promise.race` aunque el conector ignore la señal de cancelar | Una tienda lenta nunca alarga la búsqueda más allá del límite | Confiar en que cada conector respete el `AbortSignal` |
+| Ofertas inválidas del conector (precio ≤ 0, campos faltantes) se descartan y se registran | Un dato malo de una tienda no tumba la búsqueda | Fallar toda la tienda |
+| `SearchQuery` se guarda solo cuando la búsqueda no sale de caché | Evita filas repetidas por cambiar de página | Guardar cada llamada |
+| Las tiendas sin conector aparecen en `storeStatuses` como `not_configured` con un mensaje | La UI puede explicar por qué no hay resultados de Falabella o Sodimac | Ocultarlas |
+| Eventos de dominio con un `EventEmitter` propio | `@nestjs/event-emitter` v12 solo trae ESM y rompe Jest; con un solo proceso basta | BullMQ desde ya |
+| Tienda demo activa por defecto salvo en producción (`ENABLE_DEMO_STORE`) | Desarrollo y pruebas funcionan sin credenciales de ML | Activarla a mano siempre |
+| Sin limitador de concurrencia por tienda ni "single-flight" en el motor | El límite de peticiones vive en cada conector (Fase 6); el single-flight se agrega si las métricas lo piden | Implementarlos ya sin datos |
+
+### Verificado
+
+- e2e con tres tiendas falsas (sana, lenta de 4 s y caída con 503): la búsqueda responde dentro
+  del tiempo con resultados de la sana y `storeStatuses` = ok / timeout / error; la caída se
+  reintenta; la segunda búsqueda igual sale de caché (página 2 incluida); se guarda el historial
+  de precios cuando cambia; el circuito se abre y la tienda se omite; `GET /offers` respeta el
+  orden y da 400 / 404.
+- e2e con la tienda demo: catálogo y chat usan el mismo motor (`SearchQuery` con origen `CHAT`).
+- Unit: ranking, filtros, hash de criterios, reintentos, errores de proveedor y tienda demo.
+- lint, formato, typecheck, unit (104) y e2e (42).
+
+### No verificado
+
+- Rendimiento con tiendas reales y muchos usuarios a la vez (se mide en la Fase 12).

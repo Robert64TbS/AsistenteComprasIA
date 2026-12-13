@@ -42,6 +42,7 @@ function sampleOffers(query: ProductSearchQuery): OfferSummary[] {
     shippingCost: i === 0 ? null : 20,
     attributes: {},
     isDemo: true,
+    productId: null,
     fetchedAt: new Date().toISOString(),
   }));
 }

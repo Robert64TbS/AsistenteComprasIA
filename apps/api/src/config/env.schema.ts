@@ -107,6 +107,19 @@ const baseEnvSchema = z.object({
   AI_DAILY_TOKEN_BUDGET_USER: z.coerce.number().int().positive().default(200_000),
   AI_DAILY_TOKEN_BUDGET_GLOBAL: z.coerce.number().int().positive().default(5_000_000),
   AI_PRICING_JSON: aiPricingJson,
+
+  // ─── Búsqueda (Fase 5) ───
+  /** Tienda DEMO (D2). Por defecto activa salvo en producción. */
+  ENABLE_DEMO_STORE: booleanFlag.optional(),
+  /** Tiempo máximo por tienda, reintentos incluidos (ARCHITECTURE.md §5.1). */
+  SEARCH_STORE_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(6000),
+  /** Reintentos ante errores transitorios (5xx, 429, red). Nunca en 4xx. */
+  SEARCH_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  SEARCH_MAX_RESULTS_PER_STORE: z.coerce.number().int().min(1).max(200).default(48),
+  SEARCH_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
+  /** Fallos seguidos que abren el circuit breaker de una tienda. */
+  CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(3),
+  CIRCUIT_OPEN_SECONDS: z.coerce.number().int().min(10).max(86_400).default(300),
 });
 
 export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
