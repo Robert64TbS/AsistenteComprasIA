@@ -1,6 +1,6 @@
 # Arquitectura
 
-> Estado: **Fase 0 (borrador para aprobación)** · 2026-12-10
+> Estado: **Fase 0** · 2026-12-10 · §1, §4 y §6 ajustados en la Fase 1 (2026-12-13) · D2–D6 y A9 aprobadas por Roberth el 2026-12-13; D1 pendiente
 
 ## 1. Estilo: Modular Monolith
 
@@ -13,7 +13,7 @@ Un solo despliegue NestJS, dividido en módulos de dominio con límites explíci
 ### Reglas de límites
 
 1. Un módulo solo expone lo que pone en `exports` de su `@Module`: normalmente **un servicio fachada** (`XxxService`) y sus tipos públicos. Repositorios, mappers y clientes HTTP son internos.
-2. **Nadie importa archivos internos de otro módulo** (`../other-module/internal/...`). Se fuerza con `eslint-plugin-boundaries` (o `dependency-cruiser` en CI).
+2. **Nadie importa archivos internos de otro módulo** (`../other-module/internal/...`). Se fuerza con `eslint-plugin-boundaries` (regla `boundaries/dependencies` en `eslint.config.mjs`): de otro módulo solo se importan `*.module.ts`, `*.service.ts`, `*.constants.ts` o `index.ts`, y `common/`, `infrastructure/` y `config/` no importan módulos de dominio.
 3. Las dependencias forman un **grafo acíclico** (ver §3). Si dos módulos se necesitan mutuamente, se resuelve con eventos (`@nestjs/event-emitter`) o extrayendo un contrato a `shared`.
 4. Prisma es compartido (un `PrismaService` global), pero **cada módulo solo escribe en sus tablas**. Leer tablas ajenas se hace vía el servicio del módulo dueño.
 5. Lo transversal (config, logging, errores, validación, rate limiting) vive en `common/` y `infrastructure/`, no es un módulo de dominio.
@@ -117,7 +117,9 @@ ai-shopping-assistant/
 │  │  │  ├─ config/             # @nestjs/config + validación de env con zod
 │  │  │  ├─ common/             # filtros, interceptores, pipes, decorators
 │  │  │  ├─ infrastructure/     # prisma, redis, bullmq, logger, http client
+│  │  │  ├─ setup-app.ts        # helmet, CORS, prefijo /api/v1, pipes y filtro (main y e2e)
 │  │  │  └─ modules/
+│  │  │     ├─ health/          # GET /health (PostgreSQL + Redis), fuera del prefijo /api/v1
 │  │  │     ├─ auth/
 │  │  │     ├─ users/
 │  │  │     ├─ ai-providers/
@@ -221,7 +223,7 @@ Los workers corren en el mismo proceso en dev y como **segundo contenedor** (`ap
 | `offer:{offerId}` | Oferta serializada | 15 min |
 | `store:{code}:token` | Token OAuth de la tienda | expira con el token |
 | `store:{code}:circuit` | Estado del circuit breaker | variable |
-| `ratelimit:*` | Contadores de `@nestjs/throttler` (storage Redis) | ventana |
+| (prefijo de la librería) | Contadores de `@nestjs/throttler` (storage `@nest-lab/throttler-storage-redis`) | ventana |
 | `ai:budget:{userId}:{yyyy-mm-dd}` | Tokens consumidos hoy | 24 h |
 
 Los precios se muestran siempre con su `fetchedAt`; nada se presenta como "precio actual" si tiene más de 1 h sin refrescar (la UI lo indica).
@@ -231,7 +233,7 @@ Los precios se muestran siempre con su `fetchedAt`; nada se presenta como "preci
 - **Config**: `@nestjs/config` + esquema zod; la app no arranca si falta una variable requerida.
 - **Logging**: `nestjs-pino` (JSON en prod, pretty en dev), `requestId` por petición, redacción de headers sensibles.
 - **Errores**: `AllExceptionsFilter` global que mapea errores de dominio (`DomainError` con `code`) a HTTP y nunca filtra stack ni mensajes de proveedores externos al cliente.
-- **Validación**: `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`) con class-validator para DTOs HTTP; zod para salidas de IA y respuestas de APIs externas.
+- **Validación**: `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`) con class-validator para DTOs HTTP propios de la API. Los endpoints que reciben un contrato de `packages/shared` (por ejemplo `ProductSearchQuery`) usan un `ZodValidationPipe` con ese mismo esquema, sin duplicarlo en class-validator (A9). zod también para salidas de IA y respuestas de APIs externas.
 - **Rate limiting**: `@nestjs/throttler` con storage Redis, más estricto en `/messages` (coste de IA) y en endpoints anónimos.
 - **Seguridad HTTP**: `helmet`, CORS restringido al origen del frontend, cookies `httpOnly` + `SameSite` para el refresh token.
 
@@ -254,15 +256,19 @@ Los precios se muestran siempre con su `fetchedAt`; nada se presenta como "preci
 | A5 | La IA referencia ofertas por ID, nunca escribe datos comerciales | Dejar que la IA redacte las fichas | Requisito de no inventar datos |
 | A6 | SSE para el chat | WebSockets | Unidireccional basta, más simple con NestJS y proxies |
 | A7 | pnpm workspaces + paquete `shared` con zod | Duplicar tipos front/back | Un solo contrato para `ProductSearchQuery` |
-| A8 | class-validator en DTOs HTTP, zod en IA/APIs externas | Solo uno de los dos | class-validator es lo idiomático en Nest; zod es mejor para JSON Schema de tools |
+| A8 | class-validator en DTOs HTTP propios, zod en IA/APIs externas | Solo uno de los dos | class-validator es lo idiomático en Nest; zod es mejor para JSON Schema de tools |
+| A9 | `ZodValidationPipe` para los endpoints que reciben un contrato de `shared` (aprobada por Roberth el 2026-12-13) | Reescribir el esquema zod como DTO de class-validator | Un solo esquema por contrato: front, back y tools de IA validan con el mismo |
 
-## Decisiones pendientes de aprobación
+## Decisiones de la Fase 0
 
-Estas necesitan tu visto bueno antes de la Fase 1:
+Aprobadas por Roberth:
 
-- **D1. Alcance real del MVP.** Con Mercado Libre restringiendo la búsqueda pública y sin API de Falabella/Sodimac, el MVP compararía solo sobre Mercado Libre (catálogo de productos). **Decisión de Roberth (2026-12-10): validar primero la cobertura del catálogo de ML con `scripts/probe-mercadolibre.mjs` antes de fijar el alcance.**
-- **D2. Conector demo.** Incluir `DemoStoreProvider` con fixtures marcados como DEMO para desarrollo y presentaciones, deshabilitado en producción.
-- **D3. Uso anónimo.** Permitir catálogo y chat sin login (con límites más bajos) o exigir login para el chat. Propuesta: anónimo para catálogo; chat con login (controla coste de IA).
-- **D4. Monorepo pnpm** con `apps/api`, `apps/web`, `packages/shared`.
-- **D5. shadcn/ui** como biblioteca de componentes.
-- **D6. Sin motor de búsqueda externo** en MVP (Postgres FTS + trigram).
+- **D2. Conector demo** (aprobada el 2026-12-13). Incluir `DemoStoreProvider` con fixtures marcados como DEMO para desarrollo y presentaciones, deshabilitado en producción.
+- **D3. Uso anónimo** (aprobada el 2026-12-13). El catálogo y el comparador se usan sin login; el chat con el asistente exige login, para controlar el coste de IA (el presupuesto de tokens va por `userId`, ver §6).
+- **D4. Monorepo pnpm** con `apps/api`, `apps/web`, `packages/shared` (aplicada en la Fase 1).
+- **D5. shadcn/ui** como biblioteca de componentes (aplicada en la Fase 1).
+- **D6. Sin motor de búsqueda externo** en MVP, solo Postgres FTS + trigram (aprobada el 2026-12-13).
+
+Pendiente:
+
+- **D1. Alcance real del MVP.** Con Mercado Libre restringiendo la búsqueda pública y sin API de Falabella/Sodimac, el MVP compararía solo sobre Mercado Libre (catálogo de productos). **Decisión de Roberth (2026-12-10): validar primero la cobertura del catálogo de ML con `scripts/probe-mercadolibre.mjs` antes de fijar el alcance.** Roberth corre el sondeo en local con su app de ML Developers. Tiene que cerrarse antes de la Fase 6.

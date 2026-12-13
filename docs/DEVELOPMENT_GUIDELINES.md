@@ -22,7 +22,7 @@ modules/product-search/
 ├─ product-search.module.ts
 ├─ product-search.controller.ts
 ├─ product-search.service.ts        # fachada pública (lo único exportado)
-├─ dto/                             # DTOs HTTP con class-validator
+├─ dto/                             # DTOs HTTP propios con class-validator
 ├─ domain/                          # tipos y reglas puras (testeables sin Nest)
 ├─ internal/                        # helpers, repos, mappers: no se importan desde fuera
 └─ __tests__/
@@ -35,13 +35,15 @@ modules/product-search/
 
 ## 4. Validación y errores
 
-- DTOs de entrada: class-validator + `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`).
+- DTOs de entrada propios de la API: class-validator + `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`).
+- Entradas que son un contrato de `packages/shared` (por ejemplo `ProductSearchQuery`): `ZodValidationPipe` con el esquema de `shared` en ese parámetro, sin DTO duplicado. Sus errores salen con el mismo formato `VALIDATION_ERROR` y `details` (ARCHITECTURE A9).
 - Salidas de IA y respuestas de APIs externas: zod `safeParse`, nunca confiar en la forma.
 - Errores de dominio extienden `DomainError` con `code` estable (`OFFER_NOT_FOUND`, `AI_BUDGET_EXCEEDED`...). El filtro global los traduce a HTTP.
 - Formato de error uniforme:
   ```json
   { "statusCode": 404, "code": "OFFER_NOT_FOUND", "message": "La oferta no existe", "requestId": "..." }
   ```
+  Solo los errores de validación de entrada (`code: "VALIDATION_ERROR"`) agregan `details: string[]` con los campos que fallaron. El esquema vive en `packages/shared` (`ApiErrorResponseSchema`) y el `requestId` es el mismo que la cabecera `x-request-id`.
 - Nunca devolver stack, SQL ni mensajes de proveedores externos al cliente.
 
 ## 5. Seguridad
@@ -92,3 +94,17 @@ Reglas:
 - No crear abstracciones para un solo caso hasta que haya un segundo (excepto las interfaces pedidas: `AIProvider` y `StoreProvider`).
 - No CQRS, no event sourcing, no microservicios.
 - Recommendations y Notifications no se crean hasta su fase; no se dejan módulos vacíos "por si acaso".
+
+## 10. Comandos
+
+| Comando (desde la raíz) | Qué hace |
+|---|---|
+| `docker compose up` | Levanta postgres, redis, api (`:3000`) y web (`:5173`) con hot reload |
+| `pnpm install` | Instala dependencias del monorepo (Node 22, pnpm 10) |
+| `pnpm lint` / `pnpm format:check` | ESLint (incluye límites entre módulos) y Prettier |
+| `pnpm typecheck` | `tsc --noEmit` en todos los paquetes |
+| `pnpm test` | Tests unitarios (Jest en api, Vitest en web y shared) |
+| `pnpm test:e2e` | E2E de la API contra PostgreSQL y Redis reales (los de `docker compose`, Redis en la base 15) |
+| `pnpm build` | Compila shared, api y web |
+
+Lo mismo corre en CI (`.github/workflows/ci.yml`) en cada PR.

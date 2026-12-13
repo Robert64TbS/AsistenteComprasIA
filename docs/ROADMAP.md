@@ -1,6 +1,6 @@
 # Roadmap
 
-> Estado: **Fase 0 (borrador para aprobación)** · 2026-12-10
+> Estado: **Fase 1 en curso (pendiente de aprobación)** · Actualizado 2026-12-13
 
 ## Protocolo por fase (obligatorio)
 
@@ -23,8 +23,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 
 | # | Fase | Estado |
 |---|---|---|
-| 0 | Análisis y planificación | 🟨 esperando aprobación |
-| 1 | Infraestructura | ⬜ |
+| 0 | Análisis y planificación | 🟨 D2–D6 aprobadas; D1 espera el sondeo de ML |
+| 1 | Infraestructura | 🟨 implementada, pendiente de aprobación |
 | 2 | Base de datos | ⬜ |
 | 3 | Sistema de IA | ⬜ |
 | 4 | Conversaciones | ⬜ |
@@ -44,6 +44,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 **Aceptación**: Roberth aprueba las decisiones D1–D6 de ARCHITECTURE.md (o las cambia).
 **Paso previo a D1**: correr `scripts/probe-mercadolibre.mjs` con una app registrada en ML Developers y analizar la cobertura del catálogo (pedido por Roberth el 2026-12-10).
 
+**Estado (2026-12-13)**: Roberth aprobó D2 (conector demo), D3 (catálogo anónimo, chat con login) y D6 (sin buscador externo); D4 y D5 quedaron aplicadas en la Fase 1. También aprobó dos ajustes de diseño: `ZodValidationPipe` para los contratos de `shared` (ARCHITECTURE A9) y la clave única de `Product` sobre marca y modelo normalizados (DATABASE_DESIGN §5). D1 sigue pendiente: Roberth corre el sondeo en local con sus credenciales, y tiene que cerrarse antes de la Fase 6. Ninguna decisión abierta bloquea las Fases 2 a 5.
+
 ### Fase 1: Infraestructura
 **Entregables**
 - Monorepo pnpm (`apps/api`, `apps/web`, `packages/shared`), TypeScript estricto, ESLint + Prettier, reglas de límites entre módulos.
@@ -53,8 +55,13 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 - CI (GitHub Actions): lint, typecheck, tests.
 **Aceptación**: `docker compose up` levanta todo; `/health` responde OK; un error forzado devuelve JSON uniforme sin stack; falta de env obligatoria impide arrancar; CI verde.
 
+**Estado (2026-12-13)**: implementada en la rama `feat/fase-1-infraestructura`, pendiente de la aprobación de Roberth. Arrancar la Fase 1 aplica de hecho D4 (monorepo pnpm) y D5 (shadcn/ui).
+- Criterios verificados en local: `docker compose up` (postgres, redis, install, shared, api, web), `/health` 200 con ambos arriba y 503 si cae Redis, error forzado → JSON uniforme (test e2e), env faltante → la API termina con código 1 y lista las variables, hot reload de API y web.
+- CI en verde en GitHub Actions (PR #4).
+- Decisiones de implementación: NestJS 11, TypeScript 5.9, ESLint 10 con `eslint-plugin-boundaries` (no `dependency-cruiser`), storage de throttler `@nest-lab/throttler-storage-redis`. `/health` usa un `Pool` de `pg` mínimo (`infrastructure/database`) porque Prisma llega en la Fase 2; ahí se reemplaza por `PrismaService`.
+
 ### Fase 2: Base de datos
-**Entregables**: schema Prisma de DATABASE_DESIGN.md, migración inicial + índices `pg_trgm`/FTS, seed (tiendas, categorías base), `PrismaService`, módulos Users y Auth (registro, login, refresh con rotación, guards).
+**Entregables**: schema Prisma de DATABASE_DESIGN.md (reemplaza el `Pool` de `pg` que usa `/health` en la Fase 1), migración inicial + índices `pg_trgm`/FTS, seed (tiendas, categorías base), `PrismaService`, módulos Users y Auth (registro, login, refresh con rotación, guards). `Product` con `brandKey`/`modelKey` normalizados y la función de normalización en `shared`, con tests.
 **Aceptación**: `prisma migrate deploy` limpio; tests de integración de Auth contra Postgres real (Testcontainers o compose de test); refresh token reutilizado = revocación de la familia.
 
 ### Fase 3: Sistema de IA
@@ -63,10 +70,10 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 
 ### Fase 4: Conversaciones
 **Entregables**: módulos Conversations y AI Assistant: perfiles de categoría (mínimo 5: armarios, escritorios, laptops, refrigeradoras, genérico), `AIOrchestratorService`, tools `update_criteria` y `search_products` (contra un `ProductSearchService` stub), `GroundingGuard`, endpoint SSE.
-**Aceptación**: el ejemplo "armario" pregunta ≤ 2 cosas por turno y termina en un `ProductSearchQuery` válido; cambiar preferencia a mitad actualiza criterios; tests del guard con precios/URLs inventados; evals guionados pasan con ambos proveedores.
+**Aceptación**: el ejemplo "armario" pregunta ≤ 2 cosas por turno y termina en un `ProductSearchQuery` válido; cambiar preferencia a mitad actualiza criterios; tests del guard con precios/URLs inventados; evals guionados pasan con ambos proveedores; el chat sin sesión responde 401 (D3).
 
 ### Fase 5: Motor de búsqueda
-**Entregables**: `StoreProvider`, `StoreProviderRegistry`, `ProductSearchService` (fan-out, timeouts, reintentos, circuit breaker, caché, ranking, paginación), `NormalizedOffer` en `shared`, `DemoStoreProvider` con fixtures marcados, `ProductCatalogService.upsertOffers`.
+**Entregables**: `StoreProvider`, `StoreProviderRegistry`, `ProductSearchService` (fan-out, timeouts, reintentos, circuit breaker, caché, ranking, paginación), `NormalizedOffer` en `shared`, `DemoStoreProvider` con fixtures marcados (D2), `ProductCatalogService.upsertOffers`, `ZodValidationPipe` para los endpoints que reciben `ProductSearchQuery` (A9).
 **Aceptación**: con 2 providers fake (uno lento y uno que falla), la búsqueda devuelve resultados del sano y `storeStatuses` correcto dentro del timeout; segunda búsqueda igual sale de caché; el catálogo y la tool del chat usan el mismo servicio.
 
 > Nota: el modelo `NormalizedOffer` se define aquí (no en la Fase 7), porque el conector de la Fase 6 ya debe devolverlo. La Fase 7 se centra en matching y deduplicación.
@@ -76,7 +83,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 **Aceptación**: tests del mapper con respuestas reales grabadas; test de integración opcional (`ML_LIVE_TESTS=true`) contra la API real; cobertura medida para 10 búsquedas del dominio y documentada. **Si la cobertura es insuficiente, se revisa D1 antes de seguir.**
 
 ### Fase 7: Normalización y matching
-**Entregables**: normalización de unidades (cm, kg), colores y materiales; matching *idéntico* por GTIN, ID de catálogo de tienda y marca+modelo; `ProductRelation` para equivalentes/alternativos (solo reglas en esta fase); deduplicación en resultados.
+**Entregables**: normalización de unidades (cm, kg), colores y materiales; matching *idéntico* por GTIN, ID de catálogo de tienda y marca+modelo normalizados (`brandKey`/`modelKey`); `ProductRelation` para equivalentes/alternativos (solo reglas en esta fase); deduplicación en resultados.
 **Aceptación**: suite de casos (mismo producto en dos variantes de color **no** se fusiona; mismo nombre distinto modelo **no** se fusiona; mismo GTIN sí).
 
 ### Fase 8: Comparador

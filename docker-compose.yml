@@ -1,0 +1,109 @@
+# Entorno de desarrollo: `docker compose up` levanta PostgreSQL, Redis, la API y la web
+# con hot reload. Los valores de aquí son solo para desarrollo local; no son secretos.
+name: asistente-compras
+
+x-node-service: &node-service
+  build:
+    context: ./docker
+    dockerfile: dev.Dockerfile
+  image: asistente-compras-dev:local
+  working_dir: /app
+  volumes:
+    - .:/app
+    # Dependencias en volúmenes: no se mezclan con las del host (Windows/macOS tienen otros binarios).
+    - node_modules:/app/node_modules
+    - api_node_modules:/app/apps/api/node_modules
+    - web_node_modules:/app/apps/web/node_modules
+    - shared_node_modules:/app/packages/shared/node_modules
+    - pnpm_store:/pnpm-store
+  environment:
+    &node-env # Polling para que el hot reload funcione con carpetas montadas desde Windows/macOS.
+    CHOKIDAR_USEPOLLING: 'true'
+    TSC_WATCHFILE: DynamicPriorityPolling
+    VITE_USE_POLLING: 'true'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: asistente
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d asistente']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Instala dependencias y compila `shared` una vez; api y web esperan a que termine.
+  install:
+    <<: *node-service
+    command: sh -c "pnpm install --frozen-lockfile --store-dir /pnpm-store && pnpm build:shared"
+
+  shared:
+    <<: *node-service
+    command: pnpm --filter @asistente-compras/shared dev
+    depends_on:
+      install:
+        condition: service_completed_successfully
+
+  api:
+    <<: *node-service
+    command: pnpm --filter @asistente-compras/api dev
+    environment:
+      <<: *node-env
+      NODE_ENV: development
+      PORT: '3000'
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/asistente
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGIN: http://localhost:5173
+      LOG_LEVEL: info
+    ports:
+      - '3000:3000'
+    depends_on:
+      install:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  web:
+    <<: *node-service
+    command: pnpm --filter @asistente-compras/web dev
+    environment:
+      <<: *node-env
+      VITE_API_URL: http://localhost:3000
+    ports:
+      - '5173:5173'
+    depends_on:
+      install:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  node_modules:
+  api_node_modules:
+  web_node_modules:
+  shared_node_modules:
+  pnpm_store:

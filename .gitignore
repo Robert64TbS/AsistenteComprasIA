@@ -1,8 +1,10 @@
 node_modules/
 dist/
+coverage/
 .env
 .env.*
 !.env.example
 probe-result.json
 *.log
 .DS_Store
+*.tsbuildinfo
