@@ -31,7 +31,8 @@ Principio rector: **la IA interpreta y conversa; los datos comerciales (producto
 | Normalización | Distinguir idéntico / equivalente / alternativo | Should (idéntico por GTIN en MVP, resto después) |
 | Comparador | Tabla comparativa con fuente y fecha por dato | Must |
 | Comparador | "Mejor alternativa según preferencias" | Should |
-| Usuarios | Registro, login, favoritos | Should |
+| Usuarios | Registro y login | Must (el chat lo exige, D3) |
+| Usuarios | Favoritos | Should |
 | Historial de precios | Registro de cambios de precio | Should (se graba desde el MVP, la UI va después) |
 | Notificaciones | Alertas de bajada de precio | Could (post-MVP) |
 | Recomendaciones | Sugerencias personalizadas | Could (post-MVP) |
@@ -70,8 +71,8 @@ Principio rector: **la IA interpreta y conversa; los datos comerciales (producto
 
 | Actor | Caso de uso |
 |---|---|
-| Visitante anónimo | Buscar en el catálogo, comparar, conversar con el asistente (con límite de mensajes y tokens más bajo) |
-| Usuario registrado | Todo lo anterior + historial de conversaciones, favoritos, (futuro) alertas |
+| Visitante anónimo | Buscar en el catálogo y comparar (el chat pide iniciar sesión, D3) |
+| Usuario registrado | Todo lo anterior + conversar con el asistente, historial de conversaciones, favoritos, (futuro) alertas |
 | Admin | Activar/desactivar tiendas, ver consumo de IA, ver estado de los conectores |
 
 Flujo clave (chat):

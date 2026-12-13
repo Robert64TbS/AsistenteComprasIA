@@ -22,7 +22,7 @@ modules/product-search/
 ├─ product-search.module.ts
 ├─ product-search.controller.ts
 ├─ product-search.service.ts        # fachada pública (lo único exportado)
-├─ dto/                             # DTOs HTTP con class-validator
+├─ dto/                             # DTOs HTTP propios con class-validator
 ├─ domain/                          # tipos y reglas puras (testeables sin Nest)
 ├─ internal/                        # helpers, repos, mappers: no se importan desde fuera
 └─ __tests__/
@@ -35,7 +35,8 @@ modules/product-search/
 
 ## 4. Validación y errores
 
-- DTOs de entrada: class-validator + `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`).
+- DTOs de entrada propios de la API: class-validator + `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`).
+- Entradas que son un contrato de `packages/shared` (por ejemplo `ProductSearchQuery`): `ZodValidationPipe` con el esquema de `shared` en ese parámetro, sin DTO duplicado. Sus errores salen con el mismo formato `VALIDATION_ERROR` y `details` (ARCHITECTURE A9).
 - Salidas de IA y respuestas de APIs externas: zod `safeParse`, nunca confiar en la forma.
 - Errores de dominio extienden `DomainError` con `code` estable (`OFFER_NOT_FOUND`, `AI_BUDGET_EXCEEDED`...). El filtro global los traduce a HTTP.
 - Formato de error uniforme:

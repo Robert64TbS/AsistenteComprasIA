@@ -124,14 +124,14 @@ enum MessageRole {
 
 model Conversation {
   id        String             @id @default(uuid()) @db.Uuid
-  userId    String?            @db.Uuid
+  userId    String             @db.Uuid // el chat exige login (D3)
   title     String?
   status    ConversationStatus @default(ACTIVE)
   criteria  Json?              // ProductSearchQuery parcial vigente
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
 
-  user          User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages      Message[]
   searchQueries SearchQuery[]
   aiUsages      AiUsage[]
@@ -229,7 +229,9 @@ model Product {
   id          String   @id @default(uuid()) @db.Uuid
   name        String
   brand       String?
-  model       String?  // MPN / modelo del fabricante
+  model       String?  // MPN / modelo del fabricante, tal como lo da la fuente
+  brandKey    String?  // marca normalizada: minúsculas, sin tildes ni espacios extra ("samsung")
+  modelKey    String?  // modelo normalizado: minúsculas, sin espacios ni guiones ("rt38k5930s8")
   categoryId  String?  @db.Uuid
   description String?
   createdAt   DateTime @default(now())
@@ -241,7 +243,7 @@ model Product {
   relationsFrom ProductRelation[] @relation("RelationFrom")
   relationsTo   ProductRelation[] @relation("RelationTo")
 
-  @@unique([brand, model])
+  @@unique([brandKey, modelKey])
   @@index([categoryId])
 }
 
@@ -434,7 +436,7 @@ model Favorite {
 | UUID en casi todo, `BigInt` en `PriceHistory` | UUID evita IDs predecibles en URLs; el historial es una tabla de alto volumen interna |
 | `Decimal(12,2)` para dinero | Nunca `Float` para precios |
 | `ProductAttribute` cuelga de la oferta | Cada dato tiene fuente y fecha; dos tiendas pueden decir medidas distintas del mismo producto |
-| `Product @@unique([brand, model])` | Clave natural para *idéntico*. En Postgres los NULL no colisionan, así que productos sin modelo no se fusionan por accidente |
+| `Product @@unique([brandKey, modelKey])` | Clave natural para *idéntico* sobre columnas normalizadas, para que "Samsung" y "SAMSUNG" sean el mismo producto (aprobado por Roberth el 2026-12-13). `brand` y `model` guardan el texto original para mostrar. La normalización vive en una función pura de `shared` y se testea. En Postgres los NULL no colisionan, así que productos sin modelo no se fusionan por accidente |
 | `Favorite` sobre oferta, no producto | El usuario guarda algo que puede comprar; si se vincula a un producto, la UI muestra también otras ofertas |
 | `SearchResult.priceAtSearch` | Snapshot para analítica sin depender de que la oferta no haya cambiado |
 | `rawData` recortado | Depurar normalización. Se purga a los 30 días con un job, para no crecer sin control |
