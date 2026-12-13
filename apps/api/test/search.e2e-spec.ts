@@ -271,6 +271,10 @@ describe('Búsqueda con la tienda DEMO', () => {
     expect(body.storeStatuses.find((status) => status.storeCode === 'demo_pe')).toMatchObject({
       status: 'ok',
     });
+    // Sin ML_CLIENT_ID/ML_CLIENT_SECRET, Mercado Libre no se consulta y lo dice.
+    expect(
+      body.storeStatuses.find((status) => status.storeCode === 'mercadolibre_pe'),
+    ).toMatchObject({ status: 'not_configured' });
   });
 
   it('el chat usa el mismo motor', async () => {
