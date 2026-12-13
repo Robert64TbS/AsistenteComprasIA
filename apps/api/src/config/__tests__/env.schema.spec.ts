@@ -77,6 +77,17 @@ describe('validateEnv', () => {
       expect(env.AI_PRICING_JSON).toEqual({});
     });
 
+    it('trata las variables vacías del .env como no definidas', () => {
+      const env = validateEnv({
+        ...validEnv,
+        AI_EFFORT: '',
+        OPENAI_MODEL: '  ',
+        AI_PRICING_JSON: '',
+      });
+      expect(env.AI_EFFORT).toBeUndefined();
+      expect(env.OPENAI_MODEL).toBeUndefined();
+    });
+
     it('rechaza el proveedor fake en producción', () => {
       expect(() => validateEnv({ ...validEnv, NODE_ENV: 'production' })).toThrow(
         'AI_PROVIDER=fake no está permitido en producción',

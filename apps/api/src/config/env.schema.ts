@@ -96,7 +96,10 @@ const baseEnvSchema = z.object({
   ANTHROPIC_MODEL: optionalString,
   ANTHROPIC_MODEL_CHEAP: optionalString,
   /** Esfuerzo de razonamiento que se pide al modelo. Sin valor, el del modelo. */
-  AI_EFFORT: z.enum(['low', 'medium', 'high']).optional(),
+  AI_EFFORT: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.enum(['low', 'medium', 'high']).optional(),
+  ),
   /** Incluye los tokens de razonamiento de los modelos que piensan antes de responder. */
   AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(64_000).default(4096),
   AI_MAX_CONTEXT_MESSAGES: z.coerce.number().int().min(2).max(100).default(20),
