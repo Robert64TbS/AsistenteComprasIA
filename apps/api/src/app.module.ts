@@ -15,6 +15,9 @@ import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ConversationsModule } from './modules/conversations/conversations.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
+import { AlertsModule } from './modules/alerts/alerts.module';
+import { MatchReviewModule } from './modules/match-review/match-review.module';
+import { RecommendationsModule } from './modules/recommendations/recommendations.module';
 import { FeedImportModule } from './modules/feed-import/feed-import.module';
 import { HealthModule } from './modules/health/health.module';
 import { PriceComparisonModule } from './modules/price-comparison/price-comparison.module';
@@ -56,6 +59,9 @@ import { UsersModule } from './modules/users/users.module';
     PriceComparisonModule,
     FavoritesModule,
     FeedImportModule,
+    AlertsModule,
+    RecommendationsModule,
+    MatchReviewModule,
     ConversationsModule,
     AiAssistantModule,
   ],

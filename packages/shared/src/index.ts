@@ -7,3 +7,4 @@ export * from './search';
 export * from './offer';
 export * from './comparison';
 export * from './favorites';
+export * from './advanced';

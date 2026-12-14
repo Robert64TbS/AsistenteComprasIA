@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { NormalizedOffer, OfferSummary } from '@asistente-compras/shared';
+import type { NormalizedOffer, OfferSummary, PriceHistory } from '@asistente-compras/shared';
 import { DomainEventsService } from '../../infrastructure/events/domain-events.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import {
+  availabilityFromDb,
   OFFER_SUMMARY_INCLUDE,
   offerColumns,
   toDbAvailability,
@@ -154,5 +155,50 @@ export class ProductCatalogService {
     });
     const byId = new Map(rows.map((row) => [row.id, toOfferSummary(row)]));
     return ids.flatMap((id) => byId.get(id) ?? []);
+  }
+
+  /**
+   * Historial de una oferta en los últimos `days` días (Fase 11). Incluye el último cambio
+   * anterior al periodo como punto de partida, para que el gráfico no empiece vacío.
+   */
+  async getPriceHistory(offerId: string, days: number): Promise<PriceHistory | null> {
+    const offer = await this.prisma.productOffer.findUnique({
+      where: { id: offerId },
+      select: { price: true, currency: true },
+    });
+    if (!offer) return null;
+    const since = new Date(Date.now() - days * 86_400_000);
+    const [before, rows] = await Promise.all([
+      this.prisma.priceHistory.findFirst({
+        where: { offerId, recordedAt: { lt: since } },
+        orderBy: { recordedAt: 'desc' },
+      }),
+      this.prisma.priceHistory.findMany({
+        where: { offerId, recordedAt: { gte: since } },
+        orderBy: { recordedAt: 'asc' },
+        take: 1000,
+      }),
+    ]);
+    const points = [...(before ? [{ ...before, recordedAt: since }] : []), ...rows].map((row) => ({
+      at: row.recordedAt.toISOString(),
+      price: row.price.toNumber(),
+      originalPrice: row.originalPrice?.toNumber() ?? null,
+      availability: availabilityFromDb(row.availability),
+    }));
+    const current = offer.price.toNumber();
+    const prices = [...points.map((point) => point.price), current];
+    const min = Math.min(...prices);
+    return {
+      offerId,
+      currency: offer.currency,
+      days,
+      points,
+      stats: {
+        current,
+        min,
+        max: Math.max(...prices),
+        isLowest: points.length >= 2 && current <= min,
+      },
+    };
   }
 }

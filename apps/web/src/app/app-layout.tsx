@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { NavLink, Outlet, useNavigate } from 'react-router';
+import { useNotifications } from '@/features/notifications/notifications-api';
 import { apiFetch } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { useCompare } from '@/stores/compare';
@@ -55,6 +56,26 @@ function SessionLink() {
   );
 }
 
+function NoticesLink() {
+  const loggedIn = useSession((state) => state.accessToken !== null);
+  const notifications = useNotifications();
+  if (!loggedIn) return null;
+  const unread = notifications.data?.unread ?? 0;
+  return (
+    <li>
+      <NavLink to="/avisos" className={linkClass}>
+        Avisos
+        {unread > 0 && (
+          <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+            {unread}
+            <span className="sr-only"> sin leer</span>
+          </span>
+        )}
+      </NavLink>
+    </li>
+  );
+}
+
 /** Layout base: cabecera, contenido y pie. Mobile-first: la navegación hace scroll horizontal. */
 export function AppLayout() {
   const compareCount = useCompare((state) => state.ids.length);
@@ -85,6 +106,7 @@ export function AppLayout() {
                   </NavLink>
                 </li>
               ))}
+              <NoticesLink />
               <li>
                 <SessionLink />
               </li>

@@ -59,6 +59,9 @@ erDiagram
 | `SearchQuery` | Búsqueda ejecutada | `criteriaHash` para analítica y caché |
 | `SearchResult` | Ranking de una búsqueda | Snapshot del precio al momento |
 | `Favorite` | Favoritos | Sobre la oferta (lo que el usuario puede comprar) |
+| `PriceAlert` | Alerta de precio (Fase 11) | Única por `(userId, offerId)`; avisa una vez y queda inactiva |
+| `Notification` | Aviso dentro de la app (Fase 11) | `readAt` nulo = sin leer |
+| `MatchSuggestion` | Propuesta de la IA sobre dos productos (Fase 11) | Par ordenado único; solo se usa si un admin la aprueba |
 
 ## 4. Schema Prisma (propuesta)
 

@@ -1,8 +1,10 @@
 import { Controller, Get, HttpStatus, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import {
   OfferIdsQuerySchema,
+  PriceHistoryQuerySchema,
   type CategorySummary,
   type OfferSummary,
+  type PriceHistory,
   type StoreSummary,
 } from '@asistente-compras/shared';
 import { DomainError } from '../../common/errors/domain-error';
@@ -34,6 +36,17 @@ export class CatalogController {
     if (!offer)
       throw new DomainError('OFFER_NOT_FOUND', 'La oferta no existe', HttpStatus.NOT_FOUND);
     return offer;
+  }
+
+  @Get('offers/:id/price-history')
+  async priceHistory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(PriceHistoryQuerySchema)) query: { days: number },
+  ): Promise<PriceHistory> {
+    const history = await this.catalog.getPriceHistory(id, query.days);
+    if (!history)
+      throw new DomainError('OFFER_NOT_FOUND', 'La oferta no existe', HttpStatus.NOT_FOUND);
+    return history;
   }
 
   @Get('stores')

@@ -34,7 +34,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 8 | Comparador | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 9 | Frontend | ✅ implementada (rama `feat/fase-9-frontend`); Playwright escrito, sin correr |
 | 10 | Integraciones adicionales | ✅ conector de feeds listo (rama `feat/fase-10-feeds`); falta un feed autorizado real |
-| 11 | Funciones avanzadas | ⬜ |
+| 11 | Funciones avanzadas | ✅ rama `feat/fase-11-avanzadas` |
 | 12 | Producción | ⬜ |
 
 ---
@@ -122,6 +122,8 @@ Depende de acuerdos o feeds autorizados (ver INTEGRATIONS.md §5). Incluye `Feed
 
 ### Fase 11: Funciones avanzadas
 Alertas de precio (Notifications), gráficos de historial, Recommendations, matching asistido por IA con revisión.
+
+**Estado (2026-12-14)**: hecho. Alertas con aviso dentro de la app (sin correo), historial con gráfico en `/ofertas/:id`, recomendaciones en Favoritos y matching asistido solo por API (`/admin/match-suggestions`, sin pantalla). Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-11-funciones-avanzadas).
 
 ### Fase 12: Producción
 Dockerfiles multi-stage, despliegue, backups, observabilidad (logs centralizados, métricas, alertas), hardening, revisión de seguridad, pruebas de carga básicas.

@@ -190,6 +190,18 @@ const baseEnvSchema = z.object({
   FEED_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
   /** Tamaño máximo de un feed descargado. */
   FEED_MAX_BYTES: z.coerce.number().int().min(1024).max(500_000_000).default(50_000_000),
+
+  // ─── Funciones avanzadas (Fase 11) ───
+  /** Revisa precios de ofertas con alertas activas. Apagado en tests. */
+  ALERT_REFRESH_ENABLED: booleanFlag.optional(),
+  /** Cada cuánto corre la revisión. */
+  ALERT_REFRESH_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+  /** Una oferta con alerta se vuelve a consultar en la tienda si sus datos tienen más de esto. */
+  ALERT_STALE_HOURS: z.coerce.number().int().min(1).max(168).default(6),
+  /** Máximo de ofertas consultadas por revisión (cuida el cupo de las APIs de tienda). */
+  ALERT_REFRESH_BATCH: z.coerce.number().int().min(1).max(500).default(50),
+  /** Pares de productos que la IA revisa en cada ejecución del matching asistido. */
+  MATCH_SUGGESTIONS_PER_RUN: z.coerce.number().int().min(1).max(50).default(10),
 });
 
 export const envSchema = baseEnvSchema.superRefine((env, ctx) => {

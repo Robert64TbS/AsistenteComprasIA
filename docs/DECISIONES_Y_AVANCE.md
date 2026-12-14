@@ -492,3 +492,62 @@ feed sea solo configuración, y se probó con un feed de prueba servido en local
 - Feeds XML y archivos `.gz` (solo se acepta compresión HTTP): no soportados.
 - Rendimiento con feeds grandes (decenas de miles de filas): se procesa en lotes de 200, pero no
   se midió.
+
+## Fase 11: Funciones avanzadas
+
+Rama `feat/fase-11-avanzadas`. Migración nueva `fase11_alertas_matching` (tablas `PriceAlert`,
+`Notification`, `MatchSuggestion`).
+
+### Qué se hizo
+
+- **Historial de precios**: `GET /offers/:id/price-history?days=30|90|365` (público, D3) con los
+  cambios del periodo y mínimo, máximo y si el precio actual es el más bajo. En la web, página
+  `/ofertas/:id` con gráfico (SVG propio) y tabla de cambios. Las tarjetas enlazan ahí.
+- **Alertas de precio**: `GET/PUT/DELETE /alerts/:offerId` y `GET /notifications`,
+  `POST /notifications/read`. Se evalúan con el evento `offer.updated` que ya emitía el catálogo.
+  Una revisión periódica vuelve a consultar en la tienda las ofertas con alerta cuyos datos son
+  viejos. En la web: formulario en el detalle, sección **Avisos** con contador en el menú.
+- **Recomendaciones**: `GET /recommendations` y bloque "Te puede interesar" en Favoritos.
+- **Matching asistido por IA**: `POST /admin/match-suggestions/generate`, `GET` para listarlas y
+  `POST /:id/approve|reject`. Solo admins (`AdminGuard`).
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Avisos dentro de la app, sin correo | No hay proveedor de correo configurado ni dominio verificado; el modelo `Notification` ya deja lista la tabla para mandar correos después | Elegir y configurar un proveedor de correo ahora |
+| Una alerta avisa una vez y queda inactiva | Evita avisos repetidos si el precio sube y baja varias veces; volver a guardarla la reactiva | Avisar en cada bajada |
+| No se crea una alerta con objetivo ≥ precio actual (400 `ALERT_TARGET_REACHED`) | Se cumpliría al instante y confunde | Crearla y avisar en seguida |
+| Nunca avisar por una oferta agotada | Un precio bajo sin stock no sirve | Avisar igual |
+| Revisión periódica (cada 60 min, máx. 50 ofertas, datos de más de 6 h) | Las ofertas de Mercado Libre solo se actualizan cuando alguien las busca; sin esto una alerta podría no saltar nunca. El tope cuida el cupo de la API | Esperar a que alguien busque, o consultar todas siempre |
+| Evaluación en el mismo proceso con el evento `offer.updated` (ya existía) | Sin colas ni infraestructura nueva; el emisor no conoce a las alertas | BullMQ |
+| Historial guardado solo con cambios; el gráfico es escalonado | El precio se mantiene hasta el siguiente cambio; una línea recta inventaría precios intermedios | Línea entre puntos |
+| Gráfico SVG propio | Una sola serie; una librería de gráficos sumaba ~100 KB | Recharts |
+| Recomendaciones sin IA: mismo producto más barato en otra tienda y equivalentes/alternativas ya calculados | Explicables ("S/ 20 más barato en …"), baratas y sin riesgo de inventar | Pedirle a la IA que recomiende |
+| Matching asistido: la IA solo propone; aprobar crea una relación EQUIVALENT con método MANUAL | Nada que diga la IA llega al usuario sin revisión humana (MatchMethod `AI_SUGGESTED` ya lo pedía) | Usar la opinión de la IA directamente |
+| Aprobar "mismo producto" no fusiona los productos | Fusionar mueve ofertas, variantes, favoritos e historial y no se puede deshacer fácil; se deja como equivalente | Fusionar productos |
+| Pares candidatos por similitud de nombres (pg_trgm ≥ 0.35) en la misma categoría, sin relación previa | Reduce lo que se le pregunta a la IA; un par descartado no se repite en 30 días | Preguntar por todos los pares |
+| El coste del matching asistido cuenta en el presupuesto del admin que lo lanza | Reusa `AiGatewayService` (presupuesto y registro en `AiUsage`) | Presupuesto aparte |
+| Matching asistido solo por API, sin pantalla | No hay panel de administración todavía | Hacer el panel ahora |
+
+### Verificado
+
+- 5 e2e nuevos (`test/advanced.e2e-spec.ts`): historial (punto de partida, orden, mínimo,
+  validación de `days`, 404); alertas (401, objetivo ya alcanzado, bajada insuficiente no avisa,
+  bajada suficiente avisa una vez con el monto correcto, no repite, agotada no avisa, marcar
+  leído, borrar); la revisión periódica vuelve a consultar una oferta vieja y dispara la alerta;
+  recomendaciones (mismo producto más barato primero, equivalentes, sin repetir favoritos, 401);
+  matching (403 a no admin, la IA falsa propone, no hay relación hasta aprobar, aprobar crea la
+  relación MANUAL, revisar dos veces da 409, no se vuelve a preguntar).
+- Web: 3 tests nuevos (gráfico accesible, sin cambios, página de detalle que cambia el periodo y
+  crea la alerta). Suite: 148 unit + 68 e2e de la API, 22 de la web, typecheck, lint, formato y
+  `vite build`.
+
+### No verificado
+
+- La revisión periódica contra Mercado Libre real (se probó con la tienda demo).
+- Calidad de las opiniones de la IA en el matching: solo se probó con el proveedor falso. Antes
+  de usarlo en serio, revisa a mano unas 20 sugerencias.
+- Con muchos productos por categoría, la búsqueda de pares (similitud entre todos los nombres de
+  la categoría) puede volverse lenta; no se midió.
+- Las pantallas nuevas no se probaron en Playwright ni en un teléfono.
