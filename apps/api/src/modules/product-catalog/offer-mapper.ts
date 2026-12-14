@@ -21,6 +21,10 @@ const AVAILABILITY_FROM_DB: Record<Availability, OfferSummary['availability']> =
   UNKNOWN: 'unknown',
 };
 
+export function availabilityFromDb(value: Availability): OfferSummary['availability'] {
+  return AVAILABILITY_FROM_DB[value];
+}
+
 const CONDITION_TO_DB: Record<NormalizedOffer['condition'], ItemCondition> = {
   new: 'NEW',
   used: 'USED',

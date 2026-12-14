@@ -1,4 +1,5 @@
 import type { OfferSummary } from '@asistente-compras/shared';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AVAILABILITY_LABEL, formatFetchedAt, formatPrice } from '@/lib/format';
@@ -11,10 +12,18 @@ interface OfferCardProps {
   note?: string | undefined;
   highlighted?: boolean;
   favorite?: { saved: boolean; onToggle: () => void; pending?: boolean } | undefined;
+  /** Enlace al detalle con historial y alerta (se oculta en el propio detalle). */
+  showDetailLink?: boolean;
 }
 
 /** Tarjeta de oferta: todo lo que muestra viene de la tienda, con su fecha. */
-export function OfferCard({ offer, note, highlighted = false, favorite }: OfferCardProps) {
+export function OfferCard({
+  offer,
+  note,
+  highlighted = false,
+  favorite,
+  showDetailLink = true,
+}: OfferCardProps) {
   const inCompare = useCompare((state) => state.ids.includes(offer.id));
   const compareFull = useCompare((state) => state.ids.length >= 4);
   const toggleCompare = useCompare((state) => state.toggle);
@@ -89,6 +98,11 @@ export function OfferCard({ offer, note, highlighted = false, favorite }: OfferC
         >
           {inCompare ? 'En comparación' : 'Comparar'}
         </Button>
+        {showDetailLink && (
+          <Button asChild size="sm" variant="ghost">
+            <Link to={`/ofertas/${offer.id}`}>Historial y alerta</Link>
+          </Button>
+        )}
         {favorite && (
           <Button
             size="sm"

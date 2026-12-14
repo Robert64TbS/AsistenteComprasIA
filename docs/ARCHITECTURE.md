@@ -80,8 +80,9 @@ flowchart LR
 | **Price Comparison** | Comparación de ofertas, diferencias de atributos, "mejor opción según preferencias" | `PriceComparisonService` | Product Catalog | ✅ |
 | **Price History** | Registra cambios de precio/stock (escucha eventos `offer.updated`) | `PriceHistoryService` | — (eventos) | ✅ escritura |
 | **Favorites** | Favoritos del usuario | `FavoritesService` | Product Catalog | ✅ |
-| **Recommendations** | Sugerencias según historial y favoritos | — | Catalog, Favorites | ⏳ post-MVP |
-| **Notifications** | Alertas de precio, email | — | Price History, Users | ⏳ post-MVP |
+| **Recommendations** | Sugerencias a partir de favoritos (mismo producto más barato, equivalentes) | `RecommendationsService` | Product Catalog | ✅ Fase 11 |
+| **Alerts / Notifications** | Alertas de precio (escuchan `offer.updated`) y avisos dentro de la app; sin correo todavía | `AlertsService`, `NotificationsService` | Product Catalog, Integrations | ✅ Fase 11 |
+| **Match Review** | La IA propone pares equivalentes; un admin aprueba o rechaza | `MatchReviewService` | AI Providers | ✅ Fase 11 |
 
 ### Grafo de dependencias (sin ciclos)
 

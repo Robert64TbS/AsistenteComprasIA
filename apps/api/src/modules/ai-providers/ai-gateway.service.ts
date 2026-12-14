@@ -14,7 +14,7 @@ import {
 } from './domain/ai-provider';
 import { computeCostUsd } from './internal/pricing';
 
-export type AiPurpose = 'chat' | 'title' | 'extraction';
+export type AiPurpose = 'chat' | 'title' | 'extraction' | 'matching';
 
 export interface AiCallContext {
   userId: string;

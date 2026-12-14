@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/api/client';
 import { formatPrice } from '@/lib/format';
 import { useSession } from '@/stores/session';
+import { Recommendations } from './recommendations';
 import { useFavorites } from './use-favorites';
 
 export function FavoritesPage() {
@@ -50,6 +51,7 @@ export function FavoritesPage() {
           />
         ))}
       </div>
+      <Recommendations favoriteIds={items.map((item) => item.offer.id)} favoriteFor={favoriteFor} />
     </section>
   );
 }
