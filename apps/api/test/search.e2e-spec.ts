@@ -194,6 +194,18 @@ describe('Búsqueda con tiendas falsas (Fase 5)', () => {
     expect(healthy.calls).toBe(callsBefore);
   });
 
+  it('búsquedas iguales a la vez consultan las tiendas una sola vez', async () => {
+    await resetRedis(app);
+    const callsBefore = healthy.calls;
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => search(app, { text: 'amoladora' }).expect(200)),
+    );
+    const bodies = responses.map((res) => SearchResponseSchema.parse(res.body));
+    expect(healthy.calls - callsBefore).toBe(1);
+    expect(new Set(bodies.map((body) => body.searchId)).size).toBe(1);
+    expect(bodies.every((body) => body.results.length === 2)).toBe(true);
+  });
+
   it('guarda ofertas, búsqueda e historial de precio', async () => {
     const prisma = app.get(PrismaService);
     healthy.price = 179.9;

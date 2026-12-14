@@ -14,6 +14,12 @@ describe('validateEnv', () => {
     expect(env.PORT).toBe(3000);
     expect(env.CORS_ORIGIN).toEqual(['http://localhost:5173']);
     expect(env.THROTTLE_LIMIT).toBe(100);
+    expect(env.TRUST_PROXY).toBe(0);
+  });
+
+  it('acepta TRUST_PROXY para producción detrás de un proxy y rechaza valores absurdos', () => {
+    expect(validateEnv({ ...validEnv, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(() => validateEnv({ ...validEnv, TRUST_PROXY: '20' })).toThrow('TRUST_PROXY');
   });
 
   it.each(['DATABASE_URL', 'REDIS_URL', 'CORS_ORIGIN', 'JWT_ACCESS_SECRET'])(

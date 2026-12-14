@@ -1,6 +1,6 @@
 # Roadmap
 
-> Estado: **Fase 1 en curso (pendiente de aprobación)** · Actualizado 2026-12-13
+> Estado: **Fases 1 a 12 implementadas en PRs apilados (#4 a #11), pendientes de revisión y merge** · Actualizado 2026-12-14
 
 ## Protocolo por fase (obligatorio)
 
@@ -35,7 +35,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 9 | Frontend | ✅ implementada (rama `feat/fase-9-frontend`); Playwright escrito, sin correr |
 | 10 | Integraciones adicionales | ✅ conector de feeds listo (rama `feat/fase-10-feeds`); falta un feed autorizado real |
 | 11 | Funciones avanzadas | ✅ rama `feat/fase-11-avanzadas` |
-| 12 | Producción | ⬜ |
+| 12 | Producción | ✅ preparada (rama `feat/fase-12-produccion`); imágenes sin construir, sin desplegar |
 
 ---
 
@@ -127,6 +127,8 @@ Alertas de precio (Notifications), gráficos de historial, Recommendations, matc
 
 ### Fase 12: Producción
 Dockerfiles multi-stage, despliegue, backups, observabilidad (logs centralizados, métricas, alertas), hardening, revisión de seguridad, pruebas de carga básicas.
+
+**Estado (2026-12-14)**: preparada, sin desplegar (no se crean cuentas ni servidores sin Roberth). Dockerfiles, `docker-compose.prod.yml`, respaldo probado con restauración, prueba de carga corrida en local (encontró y se corrigió un problema de búsquedas simultáneas) y revisión de seguridad. Las imágenes no se pudieron construir en el entorno donde se hizo. Guía en [DEPLOYMENT.md](DEPLOYMENT.md); detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-12-producción).
 
 ## Estimación orientativa
 

@@ -60,6 +60,8 @@ class StoreTimeoutError extends Error {
 export class ProductSearchService {
   private readonly logger = new Logger(ProductSearchService.name);
   private readonly cache: SearchCache;
+  /** Búsquedas en curso por hash de criterios (solo este proceso). */
+  private readonly inFlight = new Map<string, Promise<CachedSearch>>();
   private readonly circuit: CircuitBreaker;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
@@ -87,8 +89,7 @@ export class ProductSearchService {
 
   async search(query: ProductSearchQuery, context: SearchContext): Promise<SearchResponse> {
     const hash = criteriaHash(query);
-    const cached = this.cacheTtl > 0 ? await this.cache.get(hash) : null;
-    const entry = cached ?? (await this.runSearch(query, hash, context));
+    const { entry, fromCache } = await this.loadEntry(query, hash, context);
 
     const start = (query.page - 1) * query.pageSize;
     const pageIds = entry.offerIds.slice(start, start + query.pageSize);
@@ -104,8 +105,40 @@ export class ProductSearchService {
       pageSize: query.pageSize,
       hasMore: start + query.pageSize < entry.offerIds.length,
       storeStatuses: entry.storeStatuses,
-      fromCache: cached !== null,
+      fromCache,
     };
+  }
+
+  /**
+   * Ranking de la búsqueda: de caché, de una búsqueda igual que ya está en curso en este
+   * proceso, o consultando las tiendas. Sin lo segundo, N personas buscando lo mismo con la
+   * caché vacía disparaban N consultas a las tiendas y N guardados en paralelo, y el pool de
+   * PostgreSQL se agotaba (lo mostró la prueba de carga de la Fase 12).
+   */
+  private async loadEntry(
+    query: ProductSearchQuery,
+    hash: string,
+    context: SearchContext,
+  ): Promise<{ entry: CachedSearch; fromCache: boolean }> {
+    const cached = this.cacheTtl > 0 ? await this.cache.get(hash) : null;
+    if (cached) return { entry: cached, fromCache: true };
+
+    const pending = this.inFlight.get(hash);
+    if (pending) {
+      try {
+        return { entry: await pending, fromCache: false };
+      } catch (error) {
+        // La búsqueda compartida falló o la canceló quien la empezó: si esta petición sigue
+        // viva, busca por su cuenta.
+        if (context.signal?.aborted) throw error;
+      }
+    }
+
+    const run = this.runSearch(query, hash, context).finally(() => {
+      if (this.inFlight.get(hash) === run) this.inFlight.delete(hash);
+    });
+    this.inFlight.set(hash, run);
+    return { entry: await run, fromCache: false };
   }
 
   private async runSearch(
