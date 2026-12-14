@@ -14,7 +14,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "eval": "jest --config evals/jest-evals.json --runInBand"
+    "eval": "jest --config evals/jest-evals.json --runInBand",
+    "feed:import": "node dist/scripts/import-feed.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

@@ -156,7 +156,38 @@ eso se cierra D1.
 | Tiendas en VTEX / Shopify | Algunas exponen catálogo público por diseño de la plataforma, pero **usarlo requiere permiso de la tienda**; solo con acuerdo |
 | Redes de afiliación | Suelen dar **feeds de productos autorizados** (CSV/XML) con precio y enlace. Es la vía más realista para sumar tiendas sin scraping |
 
-Para fuentes tipo feed se agrega un segundo tipo de conector, `FeedStoreProvider`, que importa el feed con un job de BullMQ a `ProductOffer` y busca localmente (Postgres FTS). La interfaz `StoreProvider` no cambia.
+Para fuentes tipo feed se agrega un segundo tipo de conector, `FeedStoreProvider`, que importa el feed a `ProductOffer` y busca localmente (Postgres). La interfaz `StoreProvider` no cambia.
+
+### 5.1 `FeedStoreProvider` (Fase 10, implementado)
+
+**Qué falta para usarlo**: un feed real y **autorizado**. Hoy no hay ninguno: hay que conseguirlo con la tienda o con una red de afiliados (Awin, Admitad u otra que trabaje en Perú). Con el permiso por escrito, se agrega la tienda a `FEED_STORES` y listo; no hace falta código.
+
+**Formato**: CSV o TSV (el separador se detecta solo: tab, `;` o `,`), UTF-8, con encabezados de Google Merchant Center, que es lo que entregan casi todas las redes:
+
+| Columna | Obligatoria | Uso |
+|---|---|---|
+| `id` | sí | `externalId` |
+| `title` | sí | título |
+| `link` | sí | enlace a la tienda (solo http/https) |
+| `price` | sí | `799.90 PEN`, `PEN 799.90`, `1.299,90`... Sin moneda se usa la de la tienda |
+| `sale_price` | no | si es menor que `price`, pasa a ser el precio y `price` el precio anterior |
+| `availability` | no | `in stock`, `out of stock`, `limited availability`... |
+| `condition` | no | `new` por defecto |
+| `brand`, `gtin`, `mpn`, `item_group_id` | no | matching (GTIN, marca+modelo, catálogo de tienda) |
+| `product_type` o `google_product_category` | no | se traduce con `categoryMap` (ruta completa o cualquier nivel) |
+| `shipping` | no | `PE:::15.00 PEN`; si falta, `defaultShippingCost` de la tienda |
+| `image_link`, `additional_image_link` | no | imágenes |
+| `color`, `material`, `size`, `attr_<clave>` | no | atributos (`attr_width_cm` = 120 → ancho 120 cm) |
+
+**Cómo funciona**:
+1. `FeedImportService` descarga el feed (tiempo y tamaño máximos), lo valida fila por fila y guarda las ofertas con `ProductCatalogService.upsertOffers` (el mismo camino que el resto de tiendas: matching e historial de precios incluidos).
+2. Lo que ya no viene en el feed se marca agotado y deja de salir en las búsquedas.
+3. **Protecciones**: si faltan columnas obligatorias, si más de la mitad de las filas son inválidas o si el feed trae menos del 30 % de las ofertas de la vez anterior, **no se aplica nada** y se sigue mostrando la última importación buena (`--force` para aplicarlo igual si el cambio es real).
+4. Se importa al arrancar y cada `refreshMinutes` (candado en Redis para que dos instancias no importen a la vez). A mano: `pnpm --filter @asistente-compras/api feed:import [código] [--force]`.
+5. `FeedStoreProvider.searchProducts` busca en las ofertas de esa tienda con texto completo de Postgres (sin tildes, por prefijo), filtrando categoría y presupuesto. Si los datos tienen más de 3 × `refreshMinutes`, avisa en `storeStatuses`.
+6. El estado de la última importación (filas, importadas, rechazadas con ejemplos, retiradas, error) queda en Redis (`feed:status:<código>`) y lo usa `healthCheck`.
+
+**Configuración** (`FEED_STORES`, JSON): `code`, `name`, `websiteUrl` (https), `url` (https en producción; puede llevar el token del afiliado, nunca se registra en logs), `currency` (PEN), `refreshMinutes` (15–1440, 360 por defecto), `categoryMap`, `defaultShippingCost`. La tienda se crea en la BD en la primera importación con estado `ACTIVE`; si luego un admin la deshabilita, la importación no lo cambia.
 
 ## 6. Tareas de verificación al iniciar la Fase 6
 

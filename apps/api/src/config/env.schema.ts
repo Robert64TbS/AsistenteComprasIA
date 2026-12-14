@@ -47,6 +47,50 @@ const aiPricingJson = optionalString.transform((value, ctx) => {
 });
 
 /**
+ * Una tienda que entrega su catálogo como feed CSV/TSV autorizado (Fase 10, INTEGRATIONS.md §5).
+ * Solo feeds que la tienda o una red de afiliados nos da con permiso: nunca scraping.
+ */
+export const feedStoreConfigSchema = z.object({
+  code: z.string().regex(/^[a-z0-9_]{2,40}$/, 'code: minúsculas, números y _'),
+  name: z.string().trim().min(1).max(80),
+  websiteUrl: z.url({ protocol: /^https$/ }),
+  /** URL del feed. En producción solo https. */
+  url: z.url({ protocol: /^https?$/ }),
+  currency: z.string().length(3).default('PEN'),
+  /** Cada cuánto se vuelve a importar. */
+  refreshMinutes: z.number().int().min(15).max(1440).default(360),
+  /** Categoría del feed (`product_type`) → categoría interna (`muebles/armarios`). */
+  categoryMap: z.record(z.string(), z.string()).default({}),
+  /** Si el feed no informa el envío, todas las ofertas tienen este costo (0 = gratis). */
+  defaultShippingCost: z.number().nonnegative().optional(),
+});
+export type FeedStoreConfig = z.infer<typeof feedStoreConfigSchema>;
+
+const feedStoresJson = optionalString.transform((value, ctx) => {
+  if (!value) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(value);
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'FEED_STORES debe ser un JSON (lista de tiendas)' });
+    return z.NEVER;
+  }
+  const parsed = z.array(feedStoreConfigSchema).max(20).safeParse(raw);
+  if (!parsed.success) {
+    // Sin el valor: la URL del feed puede llevar un token del afiliado.
+    const fields = parsed.error.issues.map((issue) => issue.path.join('.')).join(', ');
+    ctx.addIssue({ code: 'custom', message: `FEED_STORES inválido en: ${fields}` });
+    return z.NEVER;
+  }
+  const codes = parsed.data.map((feed) => feed.code);
+  if (new Set(codes).size !== codes.length) {
+    ctx.addIssue({ code: 'custom', message: 'FEED_STORES tiene códigos repetidos' });
+    return z.NEVER;
+  }
+  return parsed.data;
+});
+
+/**
  * Variables de entorno de la API. Si falta una obligatoria o tiene un formato inválido,
  * la aplicación no arranca (ARCHITECTURE.md §7).
  */
@@ -137,6 +181,15 @@ const baseEnvSchema = z.object({
   /** Productos de catálogo que se consultan por búsqueda (cada uno es una petición más). */
   ML_CATALOG_PRODUCTS_PER_SEARCH: z.coerce.number().int().min(1).max(20).default(6),
   ML_ITEMS_PER_PRODUCT: z.coerce.number().int().min(1).max(20).default(5),
+
+  // ─── Feeds de tiendas (Fase 10) ───
+  /** JSON con la lista de tiendas por feed (`feedStoreConfigSchema`). Vacío = ninguna. */
+  FEED_STORES: feedStoresJson,
+  /** Importa los feeds solo cada `refreshMinutes`. Apagado en tests; el script importa a mano. */
+  FEED_SCHEDULER_ENABLED: booleanFlag.optional(),
+  FEED_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
+  /** Tamaño máximo de un feed descargado. */
+  FEED_MAX_BYTES: z.coerce.number().int().min(1024).max(500_000_000).default(50_000_000),
 });
 
 export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
@@ -154,6 +207,17 @@ export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
   if (env.AI_PROVIDER === 'openai') requireFor('openai', ['OPENAI_API_KEY', 'OPENAI_MODEL']);
   if (env.AI_PROVIDER === 'anthropic')
     requireFor('anthropic', ['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL']);
+  if (env.NODE_ENV === 'production') {
+    env.FEED_STORES.forEach((feed, index) => {
+      if (!feed.url.startsWith('https://')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['FEED_STORES', index, 'url'],
+          message: 'En producción el feed tiene que ser https',
+        });
+      }
+    });
+  }
   if (env.AI_PROVIDER === 'fake' && env.NODE_ENV === 'production') {
     ctx.addIssue({
       code: 'custom',
