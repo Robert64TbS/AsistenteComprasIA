@@ -434,3 +434,61 @@
 - **Lighthouse ≥ 90 en accesibilidad**: no se midió. Se cuidó lo básico (etiquetas, `aria-live`
   en el chat, foco visible, enlace "Saltar al contenido", contraste de shadcn), pero falta medir.
 - Cómo se ve en un teléfono real: solo se probó con jsdom.
+
+## Fase 10: Integraciones adicionales
+
+Rama `feat/fase-10-feeds`. No hay ningún feed real disponible (hace falta un acuerdo con la tienda
+o una red de afiliados), así que se construyó todo lo necesario para que conectar una tienda por
+feed sea solo configuración, y se probó con un feed de prueba servido en local.
+
+### Qué se hizo
+
+- `FeedStoreProvider` (`integrations/connectors/feed/`): un conector por cada tienda de
+  `FEED_STORES`. Busca en las ofertas ya importadas de esa tienda (texto completo de Postgres, sin
+  tildes y por prefijo), filtra por categoría y presupuesto, y avisa si los datos están viejos.
+- Lector CSV/TSV propio (comillas, saltos de línea dentro de campos, BOM, `\r\n`) y mapeo de las
+  columnas de Google Merchant Center a `NormalizedOffer` (precio de oferta, envío, categorías,
+  atributos `attr_<clave>` con unidad, GTIN/marca/modelo para el matching).
+- `FeedImportService` (`modules/feed-import/`): descarga con tiempo y tamaño máximos, valida,
+  guarda con `upsertOffers` (mismo matching e historial que Mercado Libre), marca agotado lo que
+  salió del feed y guarda el estado de la importación en Redis.
+- Programador sencillo (al arrancar y cada `refreshMinutes`) y comando
+  `pnpm --filter @asistente-compras/api feed:import [código] [--force]`.
+- Docs: INTEGRATIONS.md §5.1 (formato, columnas, configuración, protecciones) y variables en
+  `.env.example`.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Formato CSV/TSV con columnas de Google Merchant | Es lo que entregan Awin, Admitad y casi todas las redes; sin dependencias nuevas | Soportar XML desde ya |
+| Tiendas por feed en `FEED_STORES` (JSON en el entorno) | Son pocas, cambian poco y llevan tokens de afiliado que no deben ir a la BD | Tabla y panel de administración |
+| `FeedStoreProvider` lee la BD (solo su tienda) | Un feed es una copia local; buscar en vivo no aplica. Es la única excepción a "los conectores no tocan la BD" | Volver a leer el archivo en cada búsqueda |
+| Búsqueda con `to_tsvector('simple')` + quitar tildes con `translate`, filtrando por tienda | Encuentra "escritorio" aunque el feed diga "Escritório" sin instalar `unaccent` ni otro índice | Reusar el índice `spanish` de la Fase 6 (no quita tildes) |
+| Sin BullMQ: `setInterval` + candado en Redis | Es un solo trabajo periódico; una cola agrega infraestructura sin beneficio todavía | BullMQ con worker aparte |
+| Corte de "oferta vigente" calculado desde la BD (`max(fetchedAt)`), no desde Redis | Si Redis se vacía, la búsqueda sigue funcionando | Leer la fecha de la última importación de Redis |
+| No aplicar un feed con >50 % de filas inválidas o con <30 % de las ofertas anteriores (salvo `--force`) | Un feed roto no debe vaciar la tienda | Aplicar siempre |
+| La tienda se crea `ACTIVE` en la primera importación; después la importación no cambia su estado | Si un admin la deshabilita, una importación no debe reactivarla | Sobrescribir el estado en cada importación |
+| Lo que sale del feed se marca agotado (no se borra) | Conserva historial de precios y favoritos | Borrar las ofertas |
+| Importación manual por comando, sin endpoint HTTP | Sin panel de administración, un comando basta y la descarga no queda expuesta por HTTP (ya existe `AdminGuard` si luego hace falta) | `POST /admin/feeds/:code/import` |
+
+### Verificado
+
+- 14 tests unitarios del lector y el mapeo (separadores, comillas, BOM, precios en varios
+  formatos, oferta vs. precio normal, envío, categorías, atributos, filas inválidas).
+- 6 e2e (`test/feeds.e2e-spec.ts`) con un servidor HTTP local que sirve el feed: importar y
+  buscar (con precio de oferta, envío gratis, ancho en cm y búsqueda sin tildes); lo retirado sale
+  como agotado y no aparece; un feed caído (500), sin columnas obligatorias o roto no borra nada;
+  si se vacía Redis la búsqueda sigue; un feed que se encoge mucho necesita `--force`; dos
+  importaciones a la vez: una se salta.
+- Suite completa: 148 unit + 63 e2e, typecheck, lint y formato. El comando `feed:import` compila
+  y corre (sin feeds configurados avisa y termina bien).
+
+### No verificado
+
+- **Ningún feed real**: no hay acuerdo con ninguna tienda ni red de afiliados. Los datos de las
+  pruebas son inventados. Al conseguir uno, revisa que sus columnas coincidan con INTEGRATIONS.md
+  §5.1 y prueba primero con `feed:import <código>`.
+- Feeds XML y archivos `.gz` (solo se acepta compresión HTTP): no soportados.
+- Rendimiento con feeds grandes (decenas de miles de filas): se procesa en lotes de 200, pero no
+  se midió.

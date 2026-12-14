@@ -33,7 +33,7 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 | 7 | Normalización y matching | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 8 | Comparador | ✅ implementada (rama `feat/fase-5-8-busqueda-comparador`) |
 | 9 | Frontend | ✅ implementada (rama `feat/fase-9-frontend`); Playwright escrito, sin correr |
-| 10 | Integraciones adicionales | ⬜ |
+| 10 | Integraciones adicionales | ✅ conector de feeds listo (rama `feat/fase-10-feeds`); falta un feed autorizado real |
 | 11 | Funciones avanzadas | ⬜ |
 | 12 | Producción | ⬜ |
 
@@ -117,6 +117,8 @@ Leyenda de estado: ⬜ pendiente · 🟨 en curso · ✅ aprobada
 
 ### Fase 10: Integraciones adicionales
 Depende de acuerdos o feeds autorizados (ver INTEGRATIONS.md §5). Incluye `FeedStoreProvider` si se consigue un feed.
+
+**Estado (2026-12-13)**: `FeedStoreProvider` e importación implementados y probados con un feed local de prueba (INTEGRATIONS.md §5.1). No hay ninguna tienda real conectada: falta conseguir un feed con permiso. Detalle en [DECISIONES_Y_AVANCE.md](DECISIONES_Y_AVANCE.md#fase-10-integraciones-adicionales).
 
 ### Fase 11: Funciones avanzadas
 Alertas de precio (Notifications), gráficos de historial, Recommendations, matching asistido por IA con revisión.
