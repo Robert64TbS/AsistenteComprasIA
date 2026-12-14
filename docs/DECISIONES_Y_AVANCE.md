@@ -470,7 +470,7 @@ feed sea solo configuración, y se probó con un feed de prueba servido en local
 | No aplicar un feed con >50 % de filas inválidas o con <30 % de las ofertas anteriores (salvo `--force`) | Un feed roto no debe vaciar la tienda | Aplicar siempre |
 | La tienda se crea `ACTIVE` en la primera importación; después la importación no cambia su estado | Si un admin la deshabilita, una importación no debe reactivarla | Sobrescribir el estado en cada importación |
 | Lo que sale del feed se marca agotado (no se borra) | Conserva historial de precios y favoritos | Borrar las ofertas |
-| Importación manual por comando, sin endpoint HTTP | Todavía no hay rol de administrador para proteger un endpoint | `POST /admin/feeds/:code/import` |
+| Importación manual por comando, sin endpoint HTTP | Sin panel de administración, un comando basta y la descarga no queda expuesta por HTTP (ya existe `AdminGuard` si luego hace falta) | `POST /admin/feeds/:code/import` |
 
 ### Verificado
 
