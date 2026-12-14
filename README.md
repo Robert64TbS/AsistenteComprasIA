@@ -2,7 +2,7 @@
 
 Plataforma para encontrar y comparar productos de tiendas online peruanas mediante un asistente conversacional con IA y un catálogo visual, ambos sobre el mismo motor de búsqueda.
 
-Estado: **Fase 1 (infraestructura) pendiente de aprobación**. Ver `docs/ROADMAP.md`.
+Estado: **Fases 1 a 12 implementadas en PRs apilados, pendientes de revisión y merge**. Qué se hizo, qué se decidió y qué falta: `docs/DECISIONES_Y_AVANCE.md`. Plan: `docs/ROADMAP.md`.
 
 ## Estructura
 
@@ -35,3 +35,7 @@ pnpm dev:web
 ```
 
 Comandos de calidad (lint, typecheck, tests) en `docs/DEVELOPMENT_GUIDELINES.md` §10.
+
+## Producción
+
+`docker-compose.prod.yml` con imágenes multi-stage (`docker/api.Dockerfile`, `docker/web.Dockerfile`). Pasos, variables, respaldos, monitoreo y revisión de seguridad en `docs/DEPLOYMENT.md`.

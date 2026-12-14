@@ -120,6 +120,11 @@ const baseEnvSchema = z.object({
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  /**
+   * Saltos de proxy de confianza delante de la API (Express `trust proxy`). En producción
+   * con nginx delante va en 1 o 2, para que el límite de peticiones vea la IP real del cliente.
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
 
   // ─── Auth (Fase 2) ───
   JWT_ACCESS_SECRET: requiredString('JWT_ACCESS_SECRET').pipe(

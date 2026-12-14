@@ -1,0 +1,17 @@
+# Contexto de build de docker/api.Dockerfile y docker/web.Dockerfile.
+**/node_modules
+**/dist
+**/coverage
+**/.turbo
+**/playwright-report
+**/test-results
+.git
+.github
+docs
+# Nunca entra un .env al build (podría hornear secretos o una URL local en el bundle).
+**/.env
+**/.env.*
+!**/.env.example
+!.env.production.example
+# El cliente de Prisma se genera dentro del build.
+apps/api/src/infrastructure/prisma/generated

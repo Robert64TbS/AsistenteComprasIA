@@ -5,6 +5,22 @@
 > avanzar todas las fases decidiendo lo que el roadmap deja abierto, sin esperar aprobación entre
 > fases. El merge a `main` sigue siendo tuyo.
 
+## Resumen
+
+| PR | Rama | Fases | Lo principal que falta verificar |
+|---|---|---|---|
+| #4 | `feat/fase-1-infraestructura` | 1 | Nada: CI verde |
+| #5 | `feat/fase-2-base-de-datos` | 2 | Nada importante |
+| #6 | `feat/fase-3-4-ia-conversaciones` | 3 y 4 | Prueba y evals con claves reales de OpenAI/Anthropic |
+| #7 | `feat/fase-5-8-busqueda-comparador` | 5 a 8 | Mercado Libre en vivo (D1); los tests usan respuestas sintéticas |
+| #8 | `feat/fase-9-frontend` | 9 | Playwright y Lighthouse sin correr |
+| #9 | `feat/fase-10-feeds` | 10 | Ninguna tienda real conectada por feed |
+| #10 | `feat/fase-11-avanzadas` | 11 | Matching con IA real; revisión de precios contra ML real |
+| #11 | `feat/fase-12-produccion` | 12 | Imágenes Docker sin construir; nada desplegado |
+
+Cada PR va contra el anterior: se revisan y se mergean en orden, de #4 a #11. Lo que te toca
+está al final, en [Lo que te toca](#lo-que-te-toca).
+
 ## Fase 2: Base de datos
 
 **Rama**: `feat/fase-2-base-de-datos` (sobre la Fase 1, PR #4).
@@ -551,3 +567,105 @@ Rama `feat/fase-11-avanzadas`. Migración nueva `fase11_alertas_matching` (tabla
 - Con muchos productos por categoría, la búsqueda de pares (similitud entre todos los nombres de
   la categoría) puede volverse lenta; no se midió.
 - Las pantallas nuevas no se probaron en Playwright ni en un teléfono.
+
+## Fase 12: Producción
+
+**Rama**: `feat/fase-12-produccion` (sobre la Fase 11, PR #11). Guía completa en
+[DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Qué se hizo
+
+- `docker/api.Dockerfile`: multi-stage. La etapa `build` instala con el lockfile congelado,
+  compila `shared` y la API y genera el cliente de Prisma; `runtime` lleva solo `dist` y las
+  dependencias de producción (`pnpm deploy --prod`), corre como usuario `node` y tiene
+  `HEALTHCHECK` a `/health`.
+- `docker/web.Dockerfile` + `docker/nginx.conf`: build de Vite servido por nginx, que reenvía
+  `/api` y `/health` a la API (sin buffer para el SSE del chat), con CSP y cabeceras de
+  seguridad, caché larga para `/assets` y fallback de SPA.
+- `docker-compose.prod.yml`: PostgreSQL, Redis con contraseña y AOF, `migrate` (corre
+  `prisma migrate deploy` y termina), API y web. Solo la web publica puerto, en `127.0.0.1`.
+  `.env.production.example` con todas las variables y sin valores secretos.
+- `TRUST_PROXY` (nueva variable de la API): detrás de nginx, el límite de peticiones ve la IP
+  real del cliente y no la de nginx.
+- `scripts/backup-db.sh`: `pg_dump` en formato custom, comprueba que el archivo se lea, borra los
+  de más de 14 días; funciona con `DATABASE_URL` o dentro de compose.
+- `scripts/load-test.mjs`: prueba de carga sin dependencias, con p50/p95/p99 por ruta y los 429
+  aparte de los errores.
+- **Arreglo encontrado por la prueba de carga**: 50 personas buscando lo mismo con la caché
+  vacía disparaban 50 consultas a las tiendas y 50 guardados a la vez; el pool de PostgreSQL se
+  agotaba, `/health` fallaba y la búsqueda llegaba a 6 s en p99. Ahora las búsquedas iguales en
+  curso se comparten dentro del proceso (`ProductSearchService.loadEntry`).
+- Revisión de seguridad con `pnpm audit --prod`: una vulnerabilidad alta en `effect` (llega por
+  el CLI de Prisma), parchada con un `override` en `pnpm-workspace.yaml`.
+- `DEPLOYMENT.md`: primera vez, TLS con Caddy, variables, actualizar y volver atrás, respaldos y
+  restauración, logs, salud, gasto de IA, prueba de carga y tabla de la revisión de seguridad.
+
+### Decisiones
+
+| Decisión | Motivo | Alternativa descartada |
+|---|---|---|
+| Un servidor con Docker Compose (VPS) | Es lo más barato y simple para empezar; todo el stack cabe en 2 vCPU y 4 GB | Kubernetes o un PaaS por servicio (más costo y más piezas para una persona) |
+| No elegir proveedor ni desplegar | Crear cuentas o servidores es decisión tuya y cuesta dinero | Desplegar en uno gratuito por mi cuenta |
+| nginx de la web hace de proxy de `/api` (mismo origen) | La cookie de refresh funciona sin CORS ni `SameSite=None`; un solo dominio | Web y API en subdominios distintos |
+| TLS fuera del compose (Caddy u otro delante) | El certificado depende del dominio y del proveedor; Caddy lo resuelve en 3 líneas | Meter Certbot dentro del compose |
+| Migraciones en un servicio `migrate` con la imagen `build` | La imagen final no lleva el CLI de Prisma ni dependencias de desarrollo; la API no arranca si la migración falla | Migrar al arrancar la API (varias réplicas migrarían a la vez) |
+| `TRUST_PROXY` numérico, por defecto 0 | Confiar solo en los saltos que existen; con `true` cualquiera falsifica su IP con `X-Forwarded-For` | `trust proxy = true` |
+| Compartir búsquedas iguales en curso solo dentro del proceso | Resuelve el caso real con una réplica, sin locks distribuidos | Lock en Redis (más complejo; sirve recién con varias réplicas) |
+| Override de `effect` en vez de esperar a Prisma | Es una dependencia transitiva y el parche es una versión menor compatible | Ignorar la alerta (es del CLI, no del camino de las peticiones, pero queda en la imagen) |
+| Logs JSON a la salida estándar, sin agente elegido | Cualquier recolector los lee; cuál usar depende del proveedor | Atar el proyecto a Loki o a un SaaS ahora |
+| Sin métricas Prometheus por ahora | Con un servidor, logs + `/health` + monitor externo alcanzan | Montar Prometheus y Grafana desde el día uno |
+| Seed manual en producción | El seed toca datos de referencia; mejor que sea un paso consciente | Correrlo en cada despliegue |
+
+### Verificado
+
+- La salida de `pnpm deploy --prod` (lo mismo que copia la etapa `runtime`) arranca con
+  `NODE_ENV=production`, responde `/health` y las rutas, sin dependencias de desarrollo.
+- `docker compose -f docker-compose.prod.yml config`: falla con un mensaje claro si falta
+  `POSTGRES_PASSWORD`, `REDIS_PASSWORD` o `JWT_ACCESS_SECRET`, y arma bien las URLs con valores.
+- `backup-db.sh` contra la base local y restauración en una base nueva (migraciones y tiendas
+  presentes).
+- Prueba de carga en local (4 vCPU, API compilada en modo producción con la tienda demo, sin
+  nginx): antes del arreglo, 3 errores y p99 de búsqueda de 6,3 s; después, 0 errores, p99 de
+  búsqueda 650 ms, ~700 peticiones correctas por segundo. Sin `--spoof-ip`, el límite por IP
+  corta como se espera (100/min por ruta, 30/min la búsqueda).
+- e2e nuevo: 5 búsquedas iguales a la vez consultan la tienda una sola vez (falla sin el
+  arreglo). `TRUST_PROXY` con test de configuración.
+- `pnpm audit --prod` sin vulnerabilidades conocidas después del override.
+
+### No verificado
+
+- **Las imágenes Docker no se construyeron**: no había demonio de Docker donde se hizo. Los
+  Dockerfiles siguen los pasos que sí se probaron sueltos, pero el primer `--build` es tuyo.
+- nginx no se probó (CSP incluida: si alguna pantalla queda en blanco, revisa la consola del
+  navegador por un bloqueo de CSP).
+- Nada se desplegó: ni servidor, ni dominio, ni TLS, ni monitoreo externo.
+- La prueba de carga fue en la misma máquina que la base y sin red real; en un servidor de
+  2 vCPU espera menos.
+
+## Lo que te toca
+
+En orden:
+
+1. **Revisar y mergear los PRs en orden**: #4 → #5 → #6 → #7 → #8 → #9 → #10 → #11. Cada uno va
+   contra el anterior, así que al mergear uno el siguiente pasa a apuntar a `main` (si GitHub no
+   lo cambia solo, cambia la base a mano).
+2. **Borrar la firma "Generated by Claude Code"** de la descripción de los PRs #5 a #11: la
+   conexión de GitHub la agrega sola. Los commits no llevan coautor.
+3. **Claves de IA**: crea una clave en OpenAI o Anthropic, pon `AI_PROVIDER`, la clave y los
+   nombres de modelo en `apps/api/.env` y corre `pnpm --filter @asistente-compras/api eval`
+   (Fases 3 y 4). Pon también un límite de gasto en la consola del proveedor.
+4. **Mercado Libre (D1)**: registra la app en ML Developers, corre
+   `node scripts/probe-mercadolibre.mjs` y luego la prueba en vivo
+   (`ML_LIVE_TESTS=true ML_CLIENT_ID=... ML_CLIENT_SECRET=... pnpm --filter @asistente-compras/api test -- mercadolibre.live`,
+   INTEGRATIONS.md §2.4). Con eso se cierra D1 y se sabe la cobertura real.
+5. **Playwright y Lighthouse** (Fase 9): `pnpm --filter @asistente-compras/web exec playwright install`
+   y `pnpm --filter @asistente-compras/web e2e`; Lighthouse sobre `vite preview`.
+6. **Feeds** (Fase 10): conseguir el permiso y la URL del feed de alguna tienda.
+7. **Matching con IA** (Fase 11): con claves reales, genera sugerencias y revisa unas 20 a mano
+   antes de aprobar en serio.
+8. **Docker**: en tu máquina, `docker compose -f docker-compose.prod.yml --env-file .env.production up --build`
+   con un `.env.production` de prueba, y cuéntame si algo falla.
+9. **Cuando decidas desplegar**: elegir proveedor y dominio, y seguir DEPLOYMENT.md (respaldos
+   con copia fuera del servidor, monitor de `/health`, límites de tamaño de logs).
+10. Antes de abrir a usuarios reales: política de privacidad y términos, y cómo borrar una cuenta
+    si alguien lo pide.

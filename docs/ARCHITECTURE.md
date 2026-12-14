@@ -155,7 +155,10 @@ ai-shopping-assistant/
 │        └─ stores/             # Zustand (solo estado global real: sesión, lista de comparación)
 ├─ packages/
 │  └─ shared/                   # tipos y esquemas zod compartidos (ProductSearchQuery, DTOs de respuesta)
-├─ docker-compose.yml
+├─ docker/                    # dev.Dockerfile; api.Dockerfile, web.Dockerfile y nginx.conf de producción
+├─ docker-compose.yml          # desarrollo
+├─ docker-compose.prod.yml     # producción (docs/DEPLOYMENT.md)
+├─ scripts/                    # sondeo de ML, respaldo de la BD, prueba de carga
 └─ docs/
 ```
 

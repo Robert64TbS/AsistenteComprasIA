@@ -6,3 +6,9 @@ packages:
 onlyBuiltDependencies:
   - '@prisma/engines'
   - prisma
+
+# Parches de seguridad de dependencias transitivas (revisión de la Fase 12, `pnpm audit --prod`).
+# Quitar cuando la dependencia que las trae publique una versión que ya las incluya.
+overrides:
+  # ReDoS (GHSA-7589-6fvf-x4pw), llega por prisma > @prisma/config.
+  effect: '>=3.22.1 <4'
